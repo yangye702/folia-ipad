@@ -1,7 +1,7 @@
 import { isAutomaticMetadataCandidateReliable } from './metadataMatchPolicy';
 import { recordMatchDiagnostic } from './matchingDiagnostics';
 import { sourceProvidesSongMetadata } from '../utils/lyrics/matchResult';
-import { pickLocalFiles, copyLocalFiles, findIdenticalLocalFiles, isCopiedLocalFilesRoot, getCopiedLocalFilesDirectory, readCopiedLocalAudio } from './localFilesImport';
+import { pickLocalFiles, copyLocalFiles, planLocalFilesImport, isCopiedLocalFilesRoot, getCopiedLocalFilesDirectory, readCopiedLocalAudio } from './localFilesImport';
 import { LocalSong, LyricData, LocalLibrarySnapshot, LocalLibrarySnapshotFile, LocalLibrarySnapshotNode, type SongResult } from '../types';
 import { saveLocalSong, saveLocalSongs, deleteLocalSong as dbDeleteLocalSong, deleteLocalSongs as dbDeleteLocalSongs, saveDirHandles, getDirHandles, deleteDirHandle, getLocalSongs, getLocalLibrarySnapshot, saveLocalLibrarySnapshot, deleteLocalLibrarySnapshot } from './db';
 import { getLocalPlaylists, saveLocalPlaylists } from './localPlaylistService';
@@ -65,6 +65,7 @@ interface LocalLyricFileCandidate {
 
 interface SnapshotTraversalResult {
     tree: LocalLibrarySnapshotNode;
+    hadIgnoreRules?: boolean;
     relevantFileCount: number;
     filesByPath: Map<string, SnapshotTraversalFile>;
 }
@@ -157,10 +158,11 @@ function notifyLocalMusicScanProgress(detail: LocalMusicScanProgressDetail) {
 
 async function getImportDirectoryHandle(expectedRootName?: string): Promise<FileSystemDirectoryHandle | null> {
     if (expectedRootName) {
-        const dirHandles = await getDirHandles();
         // Prefer reopening Folia's own OPFS folder over a potentially stale
         // IndexedDB-serialized handle on Safari.
-        const persistedHandle = await getCopiedLocalFilesDirectory(expectedRootName) ?? dirHandles[expectedRootName];
+        const privateRoot = await getCopiedLocalFilesDirectory(expectedRootName);
+        if (privateRoot) return privateRoot;
+        const persistedHandle = (await getDirHandles())[expectedRootName];
 
         if (!persistedHandle) {
             throw new Error(REIMPORT_HANDLE_MISSING_ERROR);
@@ -183,8 +185,7 @@ async function getImportDirectoryHandle(expectedRootName?: string): Promise<File
         return persistedHandle;
     }
 
-    // @ts-ignore - showDirectoryPicker is not in all TypeScript definitions
-    return await window.showDirectoryPicker();
+    return await (window as Window & { showDirectoryPicker(): Promise<FileSystemDirectoryHandle> }).showDirectoryPicker();
 }
 
 async function findImportedRootForHandle(dirHandle: FileSystemDirectoryHandle): Promise<string | null> {
@@ -448,6 +449,7 @@ async function buildSnapshotTree(
     inheritedIgnoreMatchers: readonly FoliaIgnoreMatcher[],
     filesByPath = new Map<string, SnapshotTraversalFile>(),
     ignoredFolderPaths: ReadonlySet<string> = new Set(),
+    protectExisting = false,
 ): Promise<SnapshotTraversalResult> {
     const files: LocalLibrarySnapshotFile[] = [];
     const children: LocalLibrarySnapshotNode[] = [];
@@ -464,6 +466,7 @@ async function buildSnapshotTree(
             childEntries.push(entry);
         }
     } catch (error) {
+        if (protectExisting) throw new DOMException('Directory unavailable during rescan', 'NotReadableError');
         console.warn(`[LocalMusic][Import] Skip unreadable directory "${currentPath}":`, error);
 
         return {
@@ -518,10 +521,12 @@ async function buildSnapshotTree(
                     ignoreMatchers,
                     filesByPath,
                     ignoredFolderPaths,
+                    protectExisting,
                 );
                 children.push(childResult.tree);
                 relevantFileCount += childResult.relevantFileCount;
             } catch (error) {
+                if (protectExisting) throw error;
                 console.warn(`[LocalMusic][Import] Skip failed child directory "${childPath}":`, error);
             }
 
@@ -551,6 +556,7 @@ async function buildSnapshotTree(
             filesByPath.set(relativePath, { handle: fileHandle, file });
             relevantFileCount += 1;
         } catch (error) {
+            if (protectExisting) throw new DOMException('File unavailable during rescan', 'NotReadableError');
             console.warn(`[LocalMusic][Import] Skip unreadable file "${currentPath}/${entry.name}":`, error);
         }
     }
@@ -563,7 +569,7 @@ async function buildSnapshotTree(
         children
     };
 
-    return { tree, relevantFileCount, filesByPath };
+    return { tree, relevantFileCount, filesByPath, hadIgnoreRules: localIgnoreMatcher.ruleCount > 0 };
 }
 
 async function loadFoliaIgnoreMatcher(
@@ -602,7 +608,12 @@ async function collectImportDiffPlan(
     lyricFormatOrder: LocalLyricFileFormat[]
 ): Promise<ImportDiffPlan> {
     const ignoredFolderPaths = previousSnapshot?.ignoredFolderPaths || [];
-    const traversalResult = await buildSnapshotTree(dirHandle, rootFolderName, rootFolderName, [], new Map(), new Set(ignoredFolderPaths));
+    const traversalResult = await buildSnapshotTree(dirHandle, rootFolderName, rootFolderName, [], new Map(), new Set(ignoredFolderPaths), existingSongs.length > 0);
+    // An unmounted volume can still enumerate as an empty root. Removal is explicit.
+    if (existingSongs.length && !traversalResult.tree.children.length && !traversalResult.tree.files.length &&
+        !ignoredFolderPaths.length && !traversalResult.hadIgnoreRules) {
+        throw new DOMException('Previously indexed folder is empty', 'NotReadableError');
+    }
     // A Files import is a fixed copy. An incomplete read must never become a deletion or
     // overwrite the last good song size, metadata and snapshot during a rescan.
     if (isCopiedLocalFilesRoot(rootFolderName) && existingSongs.some(song => {
@@ -621,6 +632,11 @@ async function collectImportDiffPlan(
 
     const currentFiles = flattenSnapshotFiles(snapshot.tree);
     const previousFiles = previousSnapshot ? flattenSnapshotFiles(previousSnapshot.tree) : new Map<string, LocalLibrarySnapshotFile>();
+    if (isCopiedLocalFilesRoot(rootFolderName) && existingSongs.length && Array.from(previousFiles.values()).some(file =>
+        file.kind !== 'audio' && file.kind !== 'other' && currentFiles.get(file.relativePath)?.size !== file.size
+    )) {
+        throw new DOMException('Incomplete private sidecars', 'NotReadableError');
+    }
     const existingSongsByPath = new Map(existingSongs.map(song => [song.filePath, song]));
     const currentAudioPaths = new Set<string>();
     const changedAudioPaths = new Set<string>();
@@ -1138,15 +1154,17 @@ export async function importFolder(expectedRootName?: string): Promise<LocalSong
         if (!expectedRootName) {
             const availability = getLocalLibraryAvailability();
             if (!availability.supported) throw new Error(`Local library unavailable: ${availability.reason}`);
-            if (!('showDirectoryPicker' in window)) {
+            if (!('showDirectoryPicker' in window) || typeof window.showDirectoryPicker !== 'function') {
                 const files = await pickLocalFiles();
                 if (!files.length) return [];
                 // Check and copy inside the same mutation so concurrent imports see the first index.
                 return await runLocalFolderMutation(async () => {
-                    const existing = await findIdenticalLocalFiles(files, await getLocalSongs());
-                    if (existing) return existing;
-                    const directory = await copyLocalFiles(files);
-                    return directory ? importFolderContents(directory) : [];
+                    const { reused, pending } = await planLocalFilesImport(files, await getLocalSongs());
+                    if (!pending.length) return reused;
+                    const digests = new Map<string, string>();
+                    const directory = await copyLocalFiles(pending, digests);
+                    const added = directory ? await importFolderContents(directory, undefined, digests) : [];
+                    return [...reused, ...added];
                 });
             }
         }
@@ -1159,7 +1177,7 @@ export async function importFolder(expectedRootName?: string): Promise<LocalSong
     }
 }
 
-async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expectedRootName?: string): Promise<LocalSong[]> {
+async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expectedRootName?: string, digests?: Map<string, string>): Promise<LocalSong[]> {
     try {
         const importStartedAt = performance.now();
 
@@ -1260,6 +1278,9 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
         const songsToPersist = processedSongs
             .map(result => result.song)
             .filter((song): song is LocalSong => song !== null);
+        if (digests) {
+            for (const song of songsToPersist) song.copiedAudioDigest = digests.get(song.fileName);
+        }
         const aggregateMetrics = processedSongs.reduce((acc, result) => {
             acc.getFileMs += result.metrics.getFileMs;
             acc.lyricReadMs += result.metrics.lyricReadMs;

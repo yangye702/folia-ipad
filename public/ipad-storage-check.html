@@ -10,18 +10,18 @@
 <body><main>
 <div class="tag">FOLIA · iPad STORAGE CHECK</div>
 <h1>本地音乐恢复诊断</h1>
-<p>这个页面只检查<strong>当前网址</strong>保存的歌曲记录和 OPFS 文件是否可读，<strong>不会删除或修改音乐，也不会上传文件</strong>。请在之前导入歌曲的同一网址下使用。</p>
+<p>这个页面只检查<strong>当前网址</strong>保存的歌曲记录和 OPFS 副本的大小是否符合索引，<strong>不会删除或修改音乐，也不会上传文件</strong>。请在之前导入歌曲的同一网址下使用。</p>
 <p class="warn">请先不要重新导入、清除 Safari 网站数据或删除主屏幕 App。</p>
 <button id="run">开始只读检查</button><button class="secondary" id="copy" disabled>复制结果</button>
 <pre id="output">等待检查…</pre>
-<small>此页面不读取或展示音乐内容；只显示数量、文件大小及错误类型。存储可能被 Safari 和主屏幕 App 隔离。</small>
+<small>此页面不读取或展示音乐内容；仅核对元数据，不能证明文件可解码。存储可能被 Safari 和主屏幕 App 隔离。</small>
 </main><script>
 const output=document.getElementById('output');
 const run=document.getElementById('run');
 const copy=document.getElementById('copy');
 let report='';
 function line(value){report+=value+'\n';output.textContent=report;}
-const codeOf=e=>(e&&e.name||'Error')+(e&&e.message?': '+String(e.message).slice(0,90):'');
+const codeOf=e=>e&&e.name||'Error';
 function indexedRecords(){
   return new Promise((resolve,reject)=>{
     const req=indexedDB.open('KineticPlayerDB');
@@ -37,7 +37,7 @@ function indexedRecords(){
       cur.onsuccess=()=>{const c=cur.result;if(!c)return;
         const v=c.value||{};
         // Collect metadata and path only, no audio blobs.
-        rows.push({filePath:String(v.filePath||''),folderName:String(v.folderName||''),fileHandlePresent:!!v.fileHandle});
+        rows.push({filePath:String(v.filePath||''),folderName:String(v.folderName||''),fileHandlePresent:!!v.fileHandle,fileSize:v.fileSize,hasDigest:!!v.copiedAudioDigest});
         c.continue();
       };
       cur.onerror=()=>reject(cur.error||new Error('读取曲库失败'));
@@ -80,7 +80,9 @@ run.addEventListener('click',async()=>{
       const opfs=await navigator.storage.getDirectory();
       const imports=await opfs.getDirectoryHandle('folia-file-imports');
       line('OPFS folia-file-imports: 存在');
-      const displayed=[...groups].slice(0,8);
+      const privateGroups=[...groups].filter(([name])=>/^Files-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(name));
+      line('私有副本目录 '+privateGroups.length+' 个，其他目录 '+(groups.size-privateGroups.length)+' 个，仅抽查前 8 个私有目录各两首');
+      const displayed=privateGroups.slice(0,8);
       for(const [folder,items] of displayed){
         line('文件夹 '+folder.slice(0,11)+'…: 索引 '+items.length+' 首');
         try{
@@ -90,7 +92,8 @@ run.addEventListener('click',async()=>{
             const rel=row.filePath.startsWith(folder+'/')?row.filePath.slice(folder.length+1):row.filePath;
             try{
               const size=await assessFile(folder,rel);
-              line('  音频可读: '+(size>0?'是':'文件大小为0')+'，大小 '+Math.round(size/1024)+' KiB，索引自带句柄 '+(row.fileHandlePresent?'是':'否'));
+              const check=!size?'空文件':!row.fileSize?'无原大小':size===row.fileSize?'一致':'不一致';
+              line('  文件大小与索引: '+check+'，恢复指纹 '+(row.hasDigest?'有':'无')+'，大小 '+Math.round(size/1024)+' KiB，索引自带句柄 '+(row.fileHandlePresent?'是':'否'));
             }catch(e){line('  音频读取失败: '+codeOf(e));}
           }
         }catch(e){line('  OPFS 文件夹无法打开: '+codeOf(e));}

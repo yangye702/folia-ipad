@@ -6,7 +6,7 @@ const IMPORTS_DIRECTORY = 'folia-file-imports';
 const IMPORTED_ROOT_NAME = /^Files-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 const AUDIO_FILE = /\.(mp3|flac|m4a|wav|ogg|opus|aac)$/i;
-const isImportFile = (file: File) => AUDIO_FILE.test(file.name) || /\.(lrc|vtt|ttml|qrc|yrc|krc|png|jpe?g)$/i.test(file.name);
+const isImportFile = (file: File) => AUDIO_FILE.test(file.name) || /\.(lrc|vtt|ttml|qrc|yrc|krc|fia|png|jpe?g)$/i.test(file.name);
 
 export const isCopiedLocalFilesRoot = (name: string) => IMPORTED_ROOT_NAME.test(name);
 
@@ -87,53 +87,116 @@ async function sameContents(source: File, copy: File): Promise<boolean> {
     return true;
 }
 
-async function matchesSelection(directory: FileSystemDirectoryHandle, selected: Map<string, File>): Promise<boolean> {
-    const handles: FileSystemFileHandle[] = [];
-    for await (const entry of directory.values()) {
-        if (entry.kind !== 'file' || !selected.has(entry.name)) return false;
-        handles.push(entry);
+// Store a local content identity for new private copies. Each block is read once from
+// the closed OPFS file, so large tracks never need a full in-memory ArrayBuffer.
+export async function copiedAudioDigest(file: File): Promise<string> {
+    const block = 1024 * 1024;
+    const parts = new Uint8Array(Math.ceil(file.size / block) * 32);
+    for (let start = 0; start < file.size; start += block) {
+        const end = Math.min(start + block, file.size);
+        const data = await file.slice(start, end).arrayBuffer();
+        if (data.byteLength !== end - start) throw new DOMException('Short read', 'NotReadableError');
+        parts.set(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), start / block * 32);
     }
-    if (handles.length !== selected.size) return false;
-    for (const handle of handles) {
-        if (!await sameContents(selected.get(handle.name)!, await handle.getFile())) return false;
-    }
-    return true;
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', parts));
+    return 'blocks-v1:' + Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// Only reuse a whole, indexed Files batch. A partial match could change which songs
-// inherit a folder cover or which user-edited records a reimport refers to.
-export async function findIdenticalLocalFiles(files: File[], songs: LocalSong[]): Promise<LocalSong[] | null> {
-    const selected = files.filter(isImportFile);
-    const byName = new Map(selected.map(file => [file.name, file]));
-    const audioCount = selected.filter(file => AUDIO_FILE.test(file.name)).length;
-    if (!audioCount || selected.length !== byName.size) return null;
+async function matchesFile(directory: FileSystemDirectoryHandle, file: File): Promise<boolean> {
+    const handle = await directory.getFileHandle(file.name);
+    return sameContents(file, await handle.getFile());
+}
 
-    const groups = new Map<string, LocalSong[]>();
-    for (const song of songs) {
-        const root = song.folderName;
-        if (!root || !isCopiedLocalFilesRoot(root)) continue;
-        const group = groups.get(root) ?? [];
-        group.push(song);
-        groups.set(root, group);
+// Recover only a missing file in a known, still existing private directory. Never
+// replace a different recording, infer identity from size, or rewrite song metadata.
+async function reuseAudio(directory: FileSystemDirectoryHandle, source: File, song: LocalSong): Promise<boolean> {
+    let handle: FileSystemFileHandle;
+    try {
+        handle = await directory.getFileHandle(source.name);
+    } catch (error) {
+        if ((error as DOMException).name !== 'NotFoundError') throw error;
+        if (!song.copiedAudioDigest || await copiedAudioDigest(source) !== song.copiedAudioDigest) return false;
+        const target = await directory.getFileHandle(source.name, { create: true });
+        const current = await target.getFile();
+        if (current.size) return sameContents(source, current);
+        await writeOpfsFile(target, source);
+        const copy = await target.getFile();
+        if (copy.size !== source.size || await copiedAudioDigest(copy) !== song.copiedAudioDigest) {
+            throw new DOMException('Could not restore private audio', 'NotReadableError');
+        }
+        return true;
     }
-    for (const [root, group] of groups) {
-        if (group.length !== audioCount || new Set(group.map(song => song.fileName)).size !== audioCount) continue;
-        if (group.some(song =>
-            song.filePath !== `${root}/${song.fileName}` || !song.fileSize || byName.get(song.fileName)?.size !== song.fileSize
-        )) continue;
-        const directory = await getCopiedLocalFilesDirectory(root);
-        if (!directory) continue;
-        try {
-            if (await matchesSelection(directory, byName)) return group;
-        } catch (error) {
-            // An inaccessible copy is never a reason to skip the user's new import.
-            console.warn('[LocalFiles] Could not verify existing import:', error);
+    return sameContents(source, await handle.getFile());
+}
+
+const audioBase = (name: string) => name.replace(AUDIO_FILE, '');
+const lyricBase = (name: string) => name.replace(/\.t\.(lrc|vtt)$|\.(lrc|vtt|ttml|qrc|yrc|krc|fia)$/i, '');
+
+// Match only explicitly supplied sidecars. Omitting old lyrics or artwork on reselect
+// keeps the existing edits. Changed sidecars create a separate version of that track.
+export async function planLocalFilesImport(files: File[], songs: LocalSong[]) {
+    const selected = files.filter(isImportFile);
+    const audio = selected.filter(file => AUDIO_FILE.test(file.name));
+    if (new Set(selected.map(file => file.name)).size !== selected.length) {
+        throw new DOMException('Duplicate file name in selection', 'InvalidModificationError');
+    }
+    if (audio.some(file => !file.size)) throw new DOMException('Empty audio file', 'NotReadableError');
+    const artwork = selected.filter(file => /^cover\.(png|jpe?g)$/i.test(file.name));
+    const lyrics = new Map<string, File[]>();
+    for (const file of selected) {
+        if (AUDIO_FILE.test(file.name) || /\.(png|jpe?g)$/i.test(file.name)) continue;
+        const key = lyricBase(file.name);
+        lyrics.set(key, [...(lyrics.get(key) ?? []), file]);
+    }
+    const candidates = new Map<string, LocalSong[]>();
+    for (const song of songs) {
+        if (!song.folderName || !isCopiedLocalFilesRoot(song.folderName) ||
+            song.filePath !== `${song.folderName}/${song.fileName}`) continue;
+        const group = candidates.get(song.fileName) ?? [];
+        group.push(song);
+        candidates.set(song.fileName, group);
+    }
+    const roots = new Map<string, FileSystemDirectoryHandle | null>();
+    const coverMatches = new Map<string, boolean>();
+    const reused: LocalSong[] = [];
+    const pending = new Set<File>();
+    for (const file of audio) {
+        const sidecars = lyrics.get(audioBase(file.name)) ?? [];
+        let match: LocalSong | undefined;
+        for (const song of candidates.get(file.name) ?? []) {
+            if (song.fileSize !== file.size) continue;
+            const root = song.folderName!;
+            if (!roots.has(root)) roots.set(root, await getCopiedLocalFilesDirectory(root));
+            const directory = roots.get(root);
+            if (!directory) continue;
+            try {
+                if (!coverMatches.has(root)) {
+                    const matches = await Promise.all(artwork.map(cover => matchesFile(directory, cover)));
+                    coverMatches.set(root, matches.every(Boolean));
+                }
+                if (!coverMatches.get(root)) continue;
+                const matches = await Promise.all(sidecars.map(sidecar => matchesFile(directory, sidecar)));
+                if (matches.every(Boolean) && await reuseAudio(directory, file, song)) {
+                    match = song;
+                    break;
+                }
+            } catch (error) {
+                if ((error as Error).name === 'QuotaExceededError') throw error;
+                // An inaccessible copy is never a reason to skip the user's new import.
+                console.warn('[LocalFiles] Could not verify existing import:', (error as Error).name);
+            }
+        }
+        if (match) reused.push(match);
+        else {
+            pending.add(file);
+            sidecars.forEach(sidecar => pending.add(sidecar));
+            artwork.forEach(cover => pending.add(cover));
         }
     }
-    return null;
+    return { reused, pending: [...pending] };
 }
 
-export async function copyLocalFiles(files: File[]): Promise<FileSystemDirectoryHandle | null> {
+export async function copyLocalFiles(files: File[], digests?: Map<string, string>): Promise<FileSystemDirectoryHandle | null> {
     const selected = files.filter(isImportFile);
     const audio = selected.filter(file => AUDIO_FILE.test(file.name));
     if (!audio.length) return null;
@@ -151,12 +214,14 @@ export async function copyLocalFiles(files: File[]): Promise<FileSystemDirectory
         for (const file of selected) {
             const handle = await directory.getFileHandle(file.name, { create: true });
             await writeOpfsFile(handle, file);
-            // Check the closed copy, not the picker File. Probe its end without buffering the track.
+            // Validate the closed copy before exposing it to the directory scanner.
             if (AUDIO_FILE.test(file.name)) {
                 const copy = await handle.getFile();
-                if (copy.size !== file.size || (await copy.slice(-1).arrayBuffer()).byteLength !== 1) {
+                if (copy.size !== file.size) {
                     throw new DOMException('Incomplete private audio copy', 'NotReadableError');
                 }
+                const digest = await copiedAudioDigest(copy);
+                digests?.set(file.name, digest);
             }
         }
         // A browser may decline persistence; normal quota/eviction rules still apply.

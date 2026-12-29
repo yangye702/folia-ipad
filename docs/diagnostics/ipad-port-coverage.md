@@ -24,3 +24,8 @@
 | 在线搜索、音源、账户、匹配 | 保留当前服务入口和既有暂停的 P0。新版音源架构不同；账号、服务、网络和凭证条件单列，不用模拟结果承诺真实音源 |
 | Navidrome、Sync、Now Playing、舞台、OBS、AI | 原 Web 配置和视图保留，实际服务需授权后端。不上新服务或付费资源 |
 | 系统窗口、桌面模组、原生转码、Discord、硬件、模型 | 上游依赖 Electron/本地服务，不在 Safari 注入本机桥或下载模型 |
+
+## 可恢复检查点
+
+1. Files 按歌曲比对和修复。见[使用及边界](../ipad-local-music.md)。只读诊断页在同源下区分私有目录、外部目录、文件大小与指纹状态，避免将元数据可查当成可播放。
+2. `npm run test:unit -- test/unit/local/ test/unit/services/localMusicService.test.ts test/unit/services/localPlaylist --maxWorkers=2` 通过 5 文件 75 项，包括空盘和子目录不可读保护。Chromium `test/ui/ipadLocalFiles.spec.ts` 两项通过，刷新后两首可播放，隔离环境删除单份测试副本后 URL 获取失败，重选后文件字节长度、原 ID 和歌单引用恢复。未观察用户设备，无法认定拔盘故障根因。下一项为视觉和本地歌单兼容。

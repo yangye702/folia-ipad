@@ -121,4 +121,34 @@ test('selecting the identical Files batch again reuses private bytes and song ID
         return (await playlists.getLocalPlaylists()).find((list: { name: string }) => list.name === 'USB');
     });
     expect(restored).toMatchObject({ id: playlist.id, songIds: playlist.songIds });
+
+    // Simulate loss of a single OPFS file in this isolated synthetic library, then
+    // reselect just that original file. Its record and playlist must survive.
+    const missing = await page.evaluate(async () => {
+        const db = await (window as any).__appModule('/src/services/db.ts');
+        const service = await (window as any).__appModule('/src/services/localMusicService.ts');
+        const song = (await db.getLocalSongs()).find((item: any) => item.fileName === 'one.mp3');
+        const imports = await (await navigator.storage.getDirectory()).getDirectoryHandle('folia-file-imports');
+        const directory = await imports.getDirectoryHandle(song.folderName);
+        await directory.removeEntry(song.fileName);
+        const url = await service.getAudioFromLocalSong(song);
+        return { id: song.id, url, hasIdentity: Boolean(song.copiedAudioDigest) };
+    });
+    expect(missing.hasIdentity).toBe(true);
+    expect(missing.url).toBeNull();
+    expect(await select(['one.mp3'])).toEqual([missing.id]);
+    expect(await records()).toEqual(before);
+    const repaired = await page.evaluate(async () => {
+        const db = await (window as any).__appModule('/src/services/db.ts');
+        const service = await (window as any).__appModule('/src/services/localMusicService.ts');
+        const playlists = await (window as any).__appModule('/src/services/localPlaylistService.ts');
+        const song = (await db.getLocalSongs()).find((item: any) => item.fileName === 'one.mp3');
+        const url = await service.getAudioFromLocalSong(song);
+        const response = await fetch(url);
+        const bytes = await response.arrayBuffer();
+        URL.revokeObjectURL(url);
+        const saved = (await playlists.getLocalPlaylists()).find((list: any) => list.name === 'USB');
+        return { complete: bytes.byteLength === song.fileSize && bytes.byteLength > 0, ids: saved.songIds };
+    });
+    expect(repaired).toEqual({ complete: true, ids: playlist.songIds });
 });

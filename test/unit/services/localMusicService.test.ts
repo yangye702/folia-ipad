@@ -32,7 +32,7 @@ import {
     saveToCache,
 } from '@/services/db';
 import { removeCachedCover } from '@/services/coverCache';
-import { findIdenticalLocalFiles } from '@/services/localFilesImport';
+import { planLocalFilesImport, copiedAudioDigest } from '@/services/localFilesImport';
 import { useLyricSettingsStore } from '@/stores/useLyricSettingsStore';
 import { DEFAULT_LOCAL_LYRIC_FORMAT_ORDER } from '@/utils/lyrics/localLyricFormatOrder';
 import { applyUploadedLocalLyrics } from '@/utils/lyrics/localLyricsUpload';
@@ -317,22 +317,26 @@ describe('localMusicService', () => {
             vi.unstubAllGlobals();
         });
 
-        it('only reuses identical, fully indexed batches, including sidecars and artwork', async () => {
+        it('reuses a matching subset, checking every selected sidecar and folder cover', async () => {
             mountCopy(new FakeFileHandle(song.fileName), new FakeFileHandle('Track 01.lrc'), new FakeFileHandle('cover.png'));
             const mp3 = new File(['audio'], song.fileName);
             const lyrics = new File(['audio'], 'Track 01.lrc');
             const cover = new File(['audio'], 'cover.png');
             const selected = [cover, mp3, lyrics];
             const edited = { ...song, title: 'My title', localLyricsContent: 'My lyrics' };
-            const existing = await findIdenticalLocalFiles(selected, [edited]);
-            expect(existing?.[0]).toBe(edited);
-            expect(await findIdenticalLocalFiles(selected, [])).toBeNull();
-            expect(await findIdenticalLocalFiles([mp3, lyrics], [edited])).toBeNull();
-            expect(await findIdenticalLocalFiles([...selected, cover], [edited])).toBeNull();
-            expect(await findIdenticalLocalFiles([...selected, new File(['new'], 'two.mp3')], [edited])).toBeNull();
+            const existing = await planLocalFilesImport(selected, [edited]);
+            expect(existing.reused[0]).toBe(edited);
+            expect((await planLocalFilesImport(selected, [])).pending).toHaveLength(3);
+            expect((await planLocalFilesImport([mp3, lyrics], [edited])).reused).toEqual([edited]);
+            await expect(planLocalFilesImport([...selected, cover], [edited])).rejects.toMatchObject({ name: 'InvalidModificationError' });
+            const next = new File(['new'], 'two.mp3');
+            const fia = new File(['lyrics'], 'two.fia');
+            const mixed = await planLocalFilesImport([...selected, next, fia], [edited]);
+            expect(mixed.reused).toEqual([edited]);
+            expect(mixed.pending.map(file => file.name)).toEqual(['two.mp3', 'two.fia', 'cover.png']);
             for (const changed of selected) {
                 const modified = selected.map(file => file === changed ? new File(['other'], file.name) : file);
-                expect(await findIdenticalLocalFiles(modified, [edited])).toBeNull();
+                expect((await planLocalFilesImport(modified, [edited])).reused).toEqual([]);
             }
         });
 
@@ -341,15 +345,39 @@ describe('localMusicService', () => {
             mountCopy(new FakeFileHandle(song.fileName, { content: new Blob([head, 'a']) }));
             const selected = new File([head, 'b'], song.fileName);
             const indexed = { ...song, fileSize: selected.size };
-            expect(await findIdenticalLocalFiles([selected], [indexed])).toBeNull();
+            expect((await planLocalFilesImport([selected], [indexed])).reused).toEqual([]);
         });
 
         it('allows a fresh import if the old private copy cannot be read', async () => {
             const file = new FakeFileHandle(song.fileName);
             vi.spyOn(file, 'getFile').mockRejectedValue(new DOMException('Gone', 'NotFoundError'));
             mountCopy(file);
-            expect(await findIdenticalLocalFiles([new File(['audio'], song.fileName)], [song])).toBeNull();
+            expect((await planLocalFilesImport([new File(['audio'], song.fileName)], [song])).reused).toEqual([]);
             expect(deleteLocalSong).not.toHaveBeenCalled();
+        });
+
+        it('only restores missing files after a full identity match without rewriting the index', async () => {
+            const input = new File(['audio'], song.fileName);
+            const indexed = { ...song, copiedAudioDigest: await copiedAudioDigest(input) };
+            let restored = new File([], input.name);
+            const write = vi.fn(async (file: File) => { restored = file; });
+            const create = vi.fn(() => ({
+                getFile: async () => restored,
+                createWritable: async () => ({ write, close: vi.fn() }),
+            }));
+            const directory = { getFileHandle: async (_: string, options?: { create: boolean }) => {
+                if (options?.create) return create();
+                throw new DOMException('Gone', 'NotFoundError');
+            } };
+            vi.stubGlobal('navigator', { storage: { getDirectory: async () => ({
+                getDirectoryHandle: async () => ({ getDirectoryHandle: async () => directory }),
+            }) } });
+            expect((await planLocalFilesImport([input], [song])).pending).toEqual([input]);
+            expect((await planLocalFilesImport([new File(['other'], input.name)], [indexed])).reused).toEqual([]);
+            expect(create).not.toHaveBeenCalled();
+            expect(await planLocalFilesImport([input], [indexed])).toEqual({ reused: [indexed], pending: [] });
+            expect(write).toHaveBeenCalledOnce();
+            expect(saveLocalSongs).not.toHaveBeenCalled();
         });
 
         it.each(['unreadable', 'truncated'])('keeps the index and snapshot when a rescan finds a private copy that is %s', async fault => {
@@ -372,6 +400,17 @@ describe('localMusicService', () => {
             expect(await getFileFromLocalSong(current)).toBeNull();
             expect(await getLocalSongArrayBuffer(current)).toBeNull();
         });
+    });
+
+    it.each(['empty', 'unreadable child'])('preserves the external index when a drive becomes %s', async fault => {
+        const child = new FakeDirectoryHandle('Disc 1');
+        vi.spyOn(child, 'values').mockImplementation(async function* () { throw new DOMException('Offline', 'NotReadableError'); });
+        const drive = new FakeDirectoryHandle('Music', fault === 'empty' ? [] : [child]);
+        vi.mocked(getDirHandles).mockResolvedValue({ Music: drive as unknown as FileSystemDirectoryHandle });
+        vi.mocked(getLocalSongs).mockResolvedValue([createSong()]);
+        await expect(resyncFolder('Music')).rejects.toMatchObject({ name: 'NotReadableError' });
+        expect(deleteLocalSong).not.toHaveBeenCalled();
+        expect(saveLocalLibrarySnapshot).not.toHaveBeenCalled();
     });
 
     it('rescans the existing root when the same folder is imported again', async () => {

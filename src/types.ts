@@ -1275,6 +1275,7 @@ export interface LocalSong {
   fileSize: number; // bytes
   fileLastModified?: number; // milliseconds since epoch
   fileSignature?: string; // Lightweight file identity for incremental scans
+  copiedAudioDigest?: string; // Optional verified Files copy identity. Never used for external folders.
   mimeType: string;
   bitrate?: number; // bps
   addedAt: number; // timestamp
