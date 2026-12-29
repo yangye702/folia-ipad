@@ -13,6 +13,7 @@ let loaded: NebbiaStrokeData | null = null;
 
 /** 读笔顺数据，只读一次；失败不重试，整个会话都用骨架。 */
 export const loadNebbiaStrokes = (): Promise<NebbiaStrokeData | null> => {
+    if (!import.meta.env.NEBBIA_STROKES_ENABLED) return Promise.resolve(null);
     if (!loading) {
         loading = fetch(STROKES_URL)
             .then(response => (response.ok ? response.json() as Promise<NebbiaStrokeData> : null))

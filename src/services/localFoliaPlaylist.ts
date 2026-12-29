@@ -9,7 +9,7 @@ export const MAX_PLAYLIST_BYTES = 32 * 1024 * 1024;
 export const MAX_PLAYLIST_ENTRIES = 20_000;
 const MAX_DURATION_MS = 7 * 24 * 3600 * 1000;
 
-interface FoliaFileLocalHint {
+export interface FoliaFileLocalHint {
     path?: string;
     fileName?: string;
     fileSize?: number;
@@ -32,7 +32,7 @@ const localHintOf = (song: LocalSong): FoliaFileLocalHint => {
     };
 };
 
-const localHintFrom = (value: unknown): FoliaFileLocalHint | null => {
+export const localHintFrom = (value: unknown): FoliaFileLocalHint | null => {
     if (!isRecord(value)) return null;
     const path = typeof value.path === 'string' ? normalizeM3uPath(value.path.slice(0, 1024)) : null;
     const fileName = cleanPlaylistLabel(value.fileName, 512);
@@ -149,23 +149,27 @@ export const readLocalFoliaPlaylist = (text: string, songs: LocalSong[], fallbac
     };
 };
 
+/** The playlist and note backups share one whitelist, with no handles or service URLs. */
+export const writeLocalFoliaSong = (song: LocalSong) => {
+    const local = localHintOf(song);
+    return {
+        source: 'local',
+        local,
+        song: {
+            name: cleanPlaylistLabel(song.title, 500),
+            artists: song.importedMetadata.artistNames.slice(0, 64).map(name => ({ id: 0, name: cleanPlaylistLabel(name, 300) })),
+            album: { id: 0, name: cleanPlaylistLabel(song.importedMetadata.albumName, 500) },
+            durationMs: local.durationMs ?? 0,
+        },
+    };
+};
+
 export const serializeLocalFoliaPlaylist = (playlist: LocalPlaylist, songs: LocalSong[]): string => {
     const byId = new Map(songs.map(song => [song.id, song]));
     const entries = [...new Set(playlist.songIds)].flatMap(id => {
         const song = byId.get(id);
         if (!song) return [];
-        const local = localHintOf(song);
-        return [{
-            source: 'local',
-            addedAt: song.addedAt,
-            local,
-            song: {
-                name: cleanPlaylistLabel(song.title, 500),
-                artists: song.importedMetadata.artistNames.slice(0, 64).map(name => ({ id: 0, name: cleanPlaylistLabel(name, 300) })),
-                album: { id: 0, name: cleanPlaylistLabel(song.importedMetadata.albumName, 500) },
-                durationMs: local.durationMs ?? 0,
-            },
-        }];
+        return [{ ...writeLocalFoliaSong(song), addedAt: song.addedAt }];
     });
     if (entries.length > MAX_PLAYLIST_ENTRIES) throw new RangeError('playlist-too-large');
     const text = JSON.stringify({

@@ -38,6 +38,20 @@ describe('buildVisualSettingsConfig', () => {
         useThemeSettingsStore.setState({ followSystemTheme: false, isDaylight: false });
     });
 
+    it('round-trips a tablet render quality and sanitizes out-of-range settings', () => {
+        const before = useVisualizerSettingsStore.getState().lyricRenderQuality;
+        try {
+            const lyricRenderQuality = { scale: 0.75, antialias: 'off' } as const;
+            useVisualizerSettingsStore.setState({ lyricRenderQuality });
+            expect(decompressConfig(compressConfig(buildVisualSettingsConfig())).lyricRenderQuality).toEqual(lyricRenderQuality);
+            expect(decompressConfig(compressConfig({ lyricRenderQuality: { scale: 100, antialias: 'bad' } })).lyricRenderQuality)
+                .toEqual({ scale: 1, antialias: 'auto' });
+            expect(decompressConfig(compressConfig({ visualizerOpacity: 0.8 })).lyricRenderQuality).toBeUndefined();
+        } finally {
+            useVisualizerSettingsStore.setState({ lyricRenderQuality: before });
+        }
+    });
+
     it('carries the system theme preference and keeps manual daylight changes authoritative', () => {
         useThemeSettingsStore.setState({ followSystemTheme: true, isDaylight: false });
         expect(buildVisualSettingsConfig().followSystemTheme).toBe(true);

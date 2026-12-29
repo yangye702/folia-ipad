@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { copyLocalFiles, getCopiedLocalFilesDirectory, readCopiedLocalAudio } from '../../../src/services/localFilesImport';
+import { copyLocalFiles, getCopiedLocalFilesDirectory, planLocalFilesImport, readCopiedLocalAudio } from '../../../src/services/localFilesImport';
 
 // Verify failed imports release their private copy and do not silently swallow quota failures.
 afterEach(() => vi.unstubAllGlobals());
@@ -80,4 +80,11 @@ it.each(['empty source', 'short copy', 'unreadable copy'])('rejects %s before ha
     vi.stubGlobal('navigator', { storage: { getDirectory: async () => ({ getDirectoryHandle: async () => imports }) } });
     await expect(copyLocalFiles([source])).rejects.toMatchObject({ name: 'NotReadableError' });
     if (source.size) expect(imports.removeEntry).toHaveBeenCalledWith(expect.stringMatching(/^Files-/), { recursive: true });
+});
+
+it('keeps filename-qualified lyrics and translations with their selected recording', async () => {
+    const files = ['song.mp3', 'song.mp3.lrc', 'song.mp3.t.vtt', 'song.fia', 'else.lrc']
+        .map(name => new File(['test'], name));
+    const plan = await planLocalFilesImport(files, []);
+    expect(plan.pending.map(file => file.name)).toEqual(['song.mp3', 'song.mp3.lrc', 'song.mp3.t.vtt', 'song.fia']);
 });

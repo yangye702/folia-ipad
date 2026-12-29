@@ -91,6 +91,8 @@ export type PlayerPanelDeps = {
     isCommandPaletteOpen?: boolean;
     playQueue: UnifiedPanelProps['queue']['playQueue'];
     playSong: UnifiedPanelProps['queue']['onPlaySong'];
+    moveQueueBlock?: UnifiedPanelProps['queue']['onMoveBlock'];
+    seekMainAudio?: (at: number) => void;
     queueScrollRef: RefObject<HTMLDivElement | null>;
     shuffleQueue: UnifiedPanelProps['queue']['onShuffle'];
     removeQueueSong: UnifiedPanelProps['queue']['onRemoveSong'];
@@ -166,6 +168,8 @@ export const buildPlayerPanelModel = ({
     isCommandPaletteOpen,
     playQueue,
     playSong,
+    seekMainAudio,
+    moveQueueBlock,
     queueScrollRef,
     shuffleQueue,
     removeQueueSong,
@@ -255,6 +259,8 @@ export const buildPlayerPanelModel = ({
         queue: {
             playQueue,
             onPlaySong: playSong,
+            onMoveBlock: moveQueueBlock,
+            onSeek: seekMainAudio,
             queueScrollRef,
             onShuffle: shuffleQueue,
             onRemoveSong: removeQueueSong,

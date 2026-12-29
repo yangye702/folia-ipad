@@ -107,6 +107,8 @@ type UnifiedPanelPlaybackProps = {
 type UnifiedPanelQueueProps = {
     playQueue: SongResult[];
     onPlaySong: (song: SongResult, queue: SongResult[]) => void;
+    onMoveBlock?: (indices: number[], target: number) => void;
+    onSeek?: (at: number) => void;
     queueScrollRef: React.RefObject<HTMLDivElement | null>;
     onShuffle: () => void;
     onRemoveSong: (index: number) => void;
@@ -427,6 +429,8 @@ const UnifiedPanel: React.FC<UnifiedPanelProps> = ({
                         playQueue={playQueue}
                         currentSong={currentSong}
                         onPlaySong={onPlaySong}
+                        onMoveBlock={queue.onMoveBlock}
+                        onSeek={queue.onSeek}
                         queueScrollRef={queueScrollRef}
                         shouldScrollToCurrent={isOpen && currentTab === 'queue'}
                         onShuffle={onShuffle}

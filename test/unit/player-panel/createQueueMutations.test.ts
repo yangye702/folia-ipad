@@ -131,3 +131,15 @@ describe('createQueueMutations prefetch refresh', () => {
         }
     });
 });
+
+describe('touch queue selection', () => {
+    it('moves a block once, preserving the audible song and relative order', () => {
+        const { playQueue, currentSong, persistLastPlaybackCache, mutations } = setup({ currentIndex: 2 });
+        mutations.moveQueueBlock([3, 1], 0);
+        const next = [playQueue[1], playQueue[3], playQueue[0], playQueue[2]];
+        expect(mocks.setPlayQueue).toHaveBeenCalledWith(next);
+        expect(persistLastPlaybackCache).toHaveBeenCalledWith(currentSong, next);
+        expect(mocks.refreshPrefetchAfterQueueEdit).toHaveBeenCalledTimes(1);
+        expect(ids(playQueue)).toEqual([1, 2, 3, 4]);
+    });
+});

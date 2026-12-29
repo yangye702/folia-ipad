@@ -130,7 +130,8 @@ async function reuseAudio(directory: FileSystemDirectoryHandle, source: File, so
 }
 
 const audioBase = (name: string) => name.replace(AUDIO_FILE, '');
-const lyricBase = (name: string) => name.replace(/\.t\.(lrc|vtt)$|\.(lrc|vtt|ttml|qrc|yrc|krc|fia)$/i, '');
+// Mirror getSidecarLyricBasePath in the directory scanner, including track.mp3.lrc and track.mp3.t.vtt.
+const lyricBase = (name: string) => audioBase(name.replace(/\.t\.(lrc|vtt)$|\.(lrc|vtt|ttml|qrc|yrc|krc|fia)$/i, ''));
 
 // Match only explicitly supplied sidecars. Omitting old lyrics or artwork on reselect
 // keeps the existing edits. Changed sidecars create a separate version of that track.

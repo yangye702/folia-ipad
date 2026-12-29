@@ -302,9 +302,9 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
 
             {/* Main Header Container (Fades out when sliding/interacting) */}
             <div className="transition-opacity duration-300 ease-in-out z-20 opacity-100 select-none">
-                <div className="grid grid-cols-2 md:grid-cols-3 items-center w-full max-w-7xl mx-auto p-4 md:p-8 gap-y-4 md:gap-y-0">
+                <div className="grid grid-cols-2 lg:grid-cols-[1fr_auto_1fr] items-center w-full max-w-7xl mx-auto p-4 md:p-8 gap-y-4 lg:gap-y-0 gap-x-3">
                     {/* Left title and settings */}
-                    <div className="flex items-center justify-start order-1 md:order-none">
+                    <div className="flex items-center justify-start order-1 lg:order-none min-w-0">
                         <h1 className="text-2xl font-bold tracking-tight opacity-90 flex items-center gap-3">
                             Folia
                         </h1>
@@ -383,8 +383,8 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                     </div>
 
                     {/* Center Tab Switcher */}
-                    <div className="flex justify-center order-3 md:order-none col-span-2 md:col-span-1">
-                        <div className={`relative ${navPillBg} backdrop-blur-md p-1 rounded-full scale-90 md:scale-100 origin-center`}>
+                    <div className="flex justify-start order-3 lg:order-none col-span-2 lg:col-span-1 min-w-0 max-w-full lg:max-w-[54vw] overflow-x-auto">
+                        <div className={`relative ${navPillBg} backdrop-blur-md p-1 rounded-full mx-auto shrink-0`}>
                             <div className="inline-flex items-center gap-0">
                                 {homeTabs.map((tab) => {
                                     const isActive = homeViewTab === tab.key;
@@ -401,7 +401,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                                     setHomeViewTab(tab.key);
                                                     focusActiveSlider();
                                                 }}
-                                                className={`relative inline-flex items-center justify-center px-4 py-1.5 rounded-full text-xs md:text-sm font-medium transition-colors duration-300 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-35 ${isActive ? activeTabBg : navPillInactiveText}`}
+                                                className={`relative inline-flex items-center justify-center [@media(pointer:coarse)]:min-h-11 px-4 py-1.5 rounded-full text-xs md:text-sm font-medium transition-colors duration-300 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-35 ${isActive ? activeTabBg : navPillInactiveText}`}
                                             >
                                                 {isActive && (
                                                     <motion.span
@@ -417,7 +417,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                 })}
                                 {props.extraTabs?.map(tab => (
                                     <button key={tab.id} type="button" onClick={tab.select}
-                                        className={`relative inline-flex items-center justify-center px-4 py-1.5 rounded-full text-xs md:text-sm font-medium whitespace-nowrap ${navPillInactiveText}`}>
+                                        className={`relative inline-flex items-center justify-center [@media(pointer:coarse)]:min-h-11 px-4 py-1.5 rounded-full text-xs md:text-sm font-medium whitespace-nowrap ${navPillInactiveText}`}>
                                         {tab.label}
                                     </button>
                                 ))}
@@ -425,7 +425,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                     <button
                                         onClick={() => onOpenStagePlayer?.()}
                                         data-stage-active={stageIsActive ? 'true' : 'false'}
-                                        className={`relative inline-flex items-center justify-center px-4 py-1.5 rounded-full text-xs md:text-sm font-medium transition-colors duration-300 whitespace-nowrap ${navPillInactiveText}`}
+                                        className={`relative inline-flex items-center justify-center [@media(pointer:coarse)]:min-h-11 px-4 py-1.5 rounded-full text-xs md:text-sm font-medium transition-colors duration-300 whitespace-nowrap ${navPillInactiveText}`}
                                     >
                                         <span className="relative z-10">{t('home.stage')}</span>
                                     </button>
@@ -458,8 +458,8 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                     </div>
 
                     {/* Right Search Bar */}
-                    <div className="flex justify-end order-2 md:order-none">
-                        <form onSubmit={handleSearch} className="relative w-full md:w-56 transition-all focus-within:md:w-72">
+                    <div className="flex justify-end order-2 lg:order-none min-w-0">
+                        <form onSubmit={handleSearch} className="relative w-full lg:w-56 max-w-full transition-all xl:focus-within:w-72">
                             {isSearchingActive ? (
                                 <Loader2 className="absolute left-3 top-1/2 w-4 h-4 animate-spin opacity-40 -mt-2" />
                             ) : (
@@ -474,7 +474,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                 placeholder={homeViewTab === 'local' ? t('home.searchLocal') : homeViewTab === 'navidrome' ? t('home.searchNavidrome') : t('home.searchDatabase')}
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
-                                className={`w-full ${inputBg} border border-white/10 rounded-full py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-white/20 transition-all placeholder:text-current placeholder:opacity-40 select-text`}
+                                className={`w-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-base ${inputBg} border border-white/10 rounded-full py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-white/20 transition-all placeholder:text-current placeholder:opacity-40 select-text`}
                                 style={{ color: 'var(--text-primary)' }}
                             />
                         </form>

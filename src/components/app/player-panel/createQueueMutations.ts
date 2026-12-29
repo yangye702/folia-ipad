@@ -5,6 +5,7 @@ import type { NavidromeSong } from '../../../types/navidrome';
 import type { QueueAddBehavior, SongResult, StatusMessage } from '../../../types';
 import { queueIndexOf } from '../../../utils/playbackNeighbors';
 import { applyQueueBatchOperation as transformQueueBatch } from '../../../utils/queueBatchOperations';
+import { moveBlockToIndex } from '../scratchpad/queueOrder';
 import { moveQueueItem, moveQueueItemToNext } from '../../../utils/queueReorder';
 import { refreshPrefetchAfterQueueEdit } from '../../../services/prefetchService';
 import type { AudioQualityPreference, MediaId } from '../../../types/onlineMusic';
@@ -95,6 +96,13 @@ export const createQueueMutations = ({
         updateQueueOrder(nextQueue);
     };
 
+    // Use indices from the visible queue, moving the originals so display metadata never replaces the audio source.
+    const moveQueueBlock = (indices: number[], target: number) => {
+        if (!Number.isInteger(target)) return;
+        const next = moveBlockToIndex(playQueue, indices, target);
+        if (next !== playQueue) updateQueueOrder(next);
+    };
+
     const applyQueueBatchOperation = (action: QueueBatchAction, targetIndices: number[]) => {
         const result = transformQueueBatch({
             queue: playQueue,
@@ -130,5 +138,6 @@ export const createQueueMutations = ({
         moveQueueSongToEnd,
         moveQueueSongToNext,
         moveQueueSong,
+        moveQueueBlock,
     };
 };

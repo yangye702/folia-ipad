@@ -960,7 +960,7 @@ export default function App() {
         setLyricsStable,
     ]);
 
-    const { addNavidromeSongsToQueue, applyQueueBatchOperation, removeQueueSong, moveQueueSongToEnd, moveQueueSongToNext, moveQueueSong } = useMemo(() => createQueueMutations({
+    const { addNavidromeSongsToQueue, applyQueueBatchOperation, removeQueueSong, moveQueueSongToEnd, moveQueueSongToNext, moveQueueSong, moveQueueBlock } = useMemo(() => createQueueMutations({
         currentSong,
         playQueue,
         persistLastPlaybackCache,
@@ -2233,6 +2233,8 @@ export default function App() {
         isCommandPaletteOpen: commandPalette.isOpen,
         playQueue: playerDisplayQueue,
         playSong,
+        seekMainAudio,
+        moveQueueBlock,
         queueScrollRef,
         shuffleQueue,
         removeQueueSong,
