@@ -163,6 +163,7 @@ const convertLine = (line: TtmlLyricLine, buildTimedWords: TimedWordBuilder): Li
     const backgroundVocal = convertBackgroundVocal(line.backgroundVocal, buildTimedWords);
 
     return {
+        ...(line.words?.length ? {} : { estimatedWordTiming: true }),
         words: buildWordsFromSyllables(line.words, line.text, startTime, endTime, buildTimedWords),
         startTime,
         endTime,

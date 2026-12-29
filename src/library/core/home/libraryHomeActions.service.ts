@@ -117,6 +117,7 @@ export const createLibraryHomeActions = (port: LibraryHomePort): LibraryHomeActi
             patch({ importingPlaylist: true });
             try {
                 const result = await port.importPlaylistFile(file);
+                if (result.cancelled) return { ok: false, reason: 'cancelled' };
                 if (!result.playlistName) {
                     port.notify({ kind: 'status', type: 'error', message: { key: 'localMusic.playlistImportNoMatches' } });
                     return FAILED;

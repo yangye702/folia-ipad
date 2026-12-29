@@ -213,6 +213,7 @@ const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         t,
         isDaylight,
         theme,
+        onClosePanel,
         tuning: (visualizerTunings as unknown as Record<string, unknown>)[visualizerMode],
         onTuningChange: patch => {
             const settings = useVisualizerSettingsStore.getState() as unknown as Record<string, unknown>;

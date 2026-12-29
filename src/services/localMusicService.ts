@@ -185,7 +185,8 @@ async function getImportDirectoryHandle(expectedRootName?: string): Promise<File
         return persistedHandle;
     }
 
-    return await (window as Window & { showDirectoryPicker(): Promise<FileSystemDirectoryHandle> }).showDirectoryPicker();
+    const picker = window as Window & { showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle> };
+    return picker.showDirectoryPicker ? await picker.showDirectoryPicker() : null;
 }
 
 async function findImportedRootForHandle(dirHandle: FileSystemDirectoryHandle): Promise<string | null> {

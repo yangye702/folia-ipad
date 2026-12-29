@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import type { MotionValue } from 'framer-motion';
 import { findLatestActiveLineIndex } from '../../../../utils/appPlaybackHelpers';
+import { useVisualizerSettingsStore } from '../../../../stores/useVisualizerSettingsStore';
+import { getVisualizerRegistryEntry } from '../../../visualizer/registry';
+import { endWebBeat, updateWebBeat } from '../../../../services/beatFx/webBeat';
 import { PlayerState } from '../../../../types';
 import type { AudioBands, LyricData } from '../../../../types';
 import { setCurrentLineIndex, setPlayerState } from '../../../../stores/usePlaybackStore';
@@ -72,6 +75,7 @@ export function usePlaybackVisualizerBridge({
     // The lyrics on screen, matching the deck getDisplayElement points at.
     const lyrics = usePlaybackStore(selectDisplayLyrics);
 
+    useEffect(() => endWebBeat, []);
     const currentLineIndexRef = useRef(-1);
 
     const updateLoop = useCallback(() => {
@@ -128,6 +132,14 @@ export function usePlaybackVisualizerBridge({
             audioBands.vocal.set(breath);
             audioBands.treble.set(breath);
             audioBands.spectrum?.set(new Uint8Array(0));
+        }
+
+        const visual = useVisualizerSettingsStore.getState();
+        const effects = visual.webBeat && getVisualizerRegistryEntry(visual.visualizerMode).beatEffects;
+        if (effects && isActuallyPlaying && audioElement && analyserRef.current) {
+            updateWebBeat(audioElement, analyserRef.current.context, effects, audioBands.bass.get() / 255, audioBands.mid.get() / 255);
+        } else {
+            endWebBeat();
         }
 
         if (isActuallyPlaying && audioElement) {

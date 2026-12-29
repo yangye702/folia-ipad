@@ -3,6 +3,7 @@ import { fileURLToPath } from 'url';
 import { type ConfigEnv, type UserConfig, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { commandPinyinPlugin } from './dev/pinyin/commandPinyinPlugin.mjs';
+import { nebbiaStrokesPlugin } from './dev/nebbia/nebbiaStrokesPlugin.mjs';
 import { icuFoliaDataPlugin } from './dev/icuFolia/icuFoliaDataPlugin.mjs';
 import { normalizeBuildCommit, resolveBuildKind, resolveBuildRepo, resolveDevBuildKindOverride } from './dev/build/buildIdentity.mjs';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -267,6 +268,9 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       devLyricProxyPlugin(),
       commandPinyinPlugin(),
       icuFoliaDataPlugin(),
+      // Keep offline builds independent of external stroke assets. The optional
+      // upstream generator verifies its pinned files and bundles their licenses.
+      ...(process.env.FOLIA_NEBBIA_STROKES === 'on' ? [nebbiaStrokesPlugin()] : []),
       react(),
       VitePWA({
         registerType: 'autoUpdate',
@@ -277,6 +281,7 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
         workbox: {
           maximumFileSizeToCacheInBytes: 5000000,
           importScripts: [localCoverWorkerImport],
+          globPatterns: ['**/*.{js,wasm,css,html,svg,png,fpx,webp,woff,woff2,ico}'],
           // Docker serves this file dynamically; it must never be pinned in the PWA precache.
           // The cover route is stored with the worker script itself, so precaching it is redundant.
           globIgnores: ['**/runtime-config.js', '**/assets/folium-icons/**', '**/folia-cover-sw.js'],

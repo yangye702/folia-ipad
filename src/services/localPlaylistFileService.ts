@@ -1,10 +1,14 @@
 import type { LocalPlaylist, LocalSong } from '../types';
 import { createSafeObjectUrl } from '../utils/blobGuards';
 import { sanitizeDownloadFileName } from '../utils/downloadFileName';
-import { createLocalPlaylist } from './localPlaylistService';
+import { normalizeM3uPath } from './localPlaylistPath';
+import { MAX_PLAYLIST_BYTES, MAX_PLAYLIST_ENTRIES, readLocalFoliaPlaylist, serializeLocalFoliaPlaylist, cleanPlaylistLabel } from './localFoliaPlaylist';
+import { addSongsToLocalPlaylist, createLocalPlaylist } from './localPlaylistService';
 
 // src/services/localPlaylistFileService.ts
-// Parses, matches, imports, and exports portable M3U playlists for the indexed local library.
+// Both formats reference existing library songs. Previewing a file never writes to the database.
+export { normalizeM3uPath };
+export { serializeLocalFoliaPlaylist };
 
 export interface ParsedM3uPlaylist {
     name?: string;
@@ -22,55 +26,6 @@ const M3U_COMMENT_PREFIX = '#';
 const M3U_PLAYLIST_NAME_PREFIX = '#PLAYLIST:';
 
 const sanitizeM3uText = (value: string): string => value.replace(/[\r\n]+/g, ' ').trim();
-
-const stripWrappingQuotes = (value: string): string => {
-    const trimmed = value.trim();
-    if (trimmed.length >= 2 && (
-        (trimmed.startsWith('"') && trimmed.endsWith('"'))
-        || (trimmed.startsWith("'") && trimmed.endsWith("'"))
-    )) {
-        return trimmed.slice(1, -1).trim();
-    }
-    return trimmed;
-};
-
-const decodePath = (value: string): string => {
-    try {
-        return decodeURIComponent(value);
-    } catch {
-        return value;
-    }
-};
-
-// Converts file URLs, Windows paths, and relative paths into one slash-separated comparison form.
-export const normalizeM3uPath = (rawPath: string): string | null => {
-    let path = stripWrappingQuotes(rawPath).replace(/^\uFEFF/, '');
-    if (!path) return null;
-
-    if (/^file:\/\//i.test(path)) {
-        try {
-            path = new URL(path).pathname;
-        } catch {
-            path = path.replace(/^file:\/\/+?/i, '');
-        }
-    } else if (/^[a-z][a-z\d+.-]*:\/\//i.test(path)) {
-        return null;
-    }
-
-    path = decodePath(path).replace(/\\/g, '/').replace(/^\/[a-z]:\//i, '').replace(/^[a-z]:\//i, '');
-    const segments: string[] = [];
-    path.split('/').forEach(segment => {
-        const trimmed = segment.trim();
-        if (!trimmed || trimmed === '.') return;
-        if (trimmed === '..') {
-            segments.pop();
-            return;
-        }
-        segments.push(trimmed);
-    });
-
-    return segments.length > 0 ? segments.join('/') : null;
-};
 
 export const parseM3uPlaylist = (text: string): ParsedM3uPlaylist => {
     let name: string | undefined;
@@ -165,26 +120,47 @@ export const matchM3uPathsToLocalSongs = (
     return { matchedSongIds, unmatchedPaths, ambiguousPaths };
 };
 
-const getPlaylistNameFromFile = (fileName: string): string => (
-    fileName.replace(/\.m3u8?$/i, '').trim() || 'Imported Playlist'
-);
+export interface LocalPlaylistPreview extends Omit<LocalPlaylistImportResult, 'playlist'> {
+    name: string;
+    favorite: boolean;
+    skippedSources: number;
+}
 
-export const importLocalPlaylistFile = async (
-    file: File,
-    localSongs: LocalSong[],
-): Promise<LocalPlaylistImportResult> => {
-    const parsed = parseM3uPlaylist(await file.text());
-    const matched = matchM3uPathsToLocalSongs(parsed.paths, localSongs);
-    const songsById = new Map(localSongs.map(song => [song.id, song]));
-    const matchedSongs = matched.matchedSongIds
-        .map(songId => songsById.get(songId))
-        .filter((song): song is LocalSong => Boolean(song));
-    const playlist = matchedSongs.length > 0
-        ? await createLocalPlaylist(parsed.name?.trim() || getPlaylistNameFromFile(file.name), matchedSongs)
-        : null;
-
-    return { playlist, ...matched };
+export const previewLocalPlaylistFile = async (file: File, localSongs: LocalSong[]): Promise<LocalPlaylistPreview> => {
+    if (file.size > MAX_PLAYLIST_BYTES) throw new RangeError('playlist-too-large');
+    const text = (await file.text()).trim();
+    const fallback = cleanPlaylistLabel(file.name.replace(/\.(m3u8?|(?:folia-playlist\.)?json)$/i, ''), 300) || 'Imported Playlist';
+    // An M3U path can begin with a literal brace.
+    if (text.startsWith('{') && !text.split(/\r?\n/).every(line => /\.[a-z0-9]{2,5}$/i.test(line.trim()))) {
+        return readLocalFoliaPlaylist(text, localSongs, fallback);
+    }
+    const parsed = parseM3uPlaylist(text);
+    if (parsed.paths.length > MAX_PLAYLIST_ENTRIES) throw new RangeError('playlist-too-large');
+    return {
+        name: cleanPlaylistLabel(parsed.name, 300) || fallback,
+        favorite: false,
+        skippedSources: 0,
+        ...matchM3uPathsToLocalSongs(parsed.paths, localSongs),
+    };
 };
+
+export const saveLocalPlaylistPreview = async (
+    preview: LocalPlaylistPreview,
+    localSongs: LocalSong[],
+    mergeInto?: string,
+): Promise<LocalPlaylistImportResult> => {
+    const { matchedSongIds, unmatchedPaths, ambiguousPaths } = preview;
+    const songsById = new Map(localSongs.map(song => [song.id, song]));
+    const matchedSongs = matchedSongIds.map(id => songsById.get(id)).filter((song): song is LocalSong => Boolean(song));
+    if (matchedSongs.length !== matchedSongIds.length) throw new Error('playlist-library-changed');
+    const playlist = !matchedSongs.length ? null : mergeInto
+        ? await addSongsToLocalPlaylist(mergeInto, matchedSongs)
+        : await createLocalPlaylist(preview.name, matchedSongs);
+    return { playlist, matchedSongIds, unmatchedPaths, ambiguousPaths };
+};
+
+export const importLocalPlaylistFile = async (file: File, localSongs: LocalSong[]): Promise<LocalPlaylistImportResult> =>
+    saveLocalPlaylistPreview(await previewLocalPlaylistFile(file, localSongs), localSongs);
 
 const getExportPath = (song: LocalSong, sharedRoot: string | null): string => {
     const path = normalizeM3uPath(song.filePath) || song.filePath.replace(/\\/g, '/');
@@ -216,17 +192,21 @@ export const serializeLocalPlaylistToM3u8 = (
     return `${lines.join('\r\n')}\r\n`;
 };
 
-export const downloadLocalPlaylistM3u8 = (playlist: LocalPlaylist, localSongs: LocalSong[]): void => {
-    const content = serializeLocalPlaylistToM3u8(playlist, localSongs);
-    const blob = new Blob([content], { type: 'application/vnd.apple.mpegurl;charset=utf-8' });
+export const downloadLocalPlaylist = (playlist: LocalPlaylist, localSongs: LocalSong[], format: 'm3u8' | 'json'): void => {
+    const json = format === 'json';
+    const content = json ? serializeLocalFoliaPlaylist(playlist, localSongs) : serializeLocalPlaylistToM3u8(playlist, localSongs);
+    const blob = new Blob([content], { type: json ? 'application/json;charset=utf-8' : 'application/vnd.apple.mpegurl;charset=utf-8' });
     const url = createSafeObjectUrl(blob);
     if (!url) throw new Error('Failed to create playlist download');
 
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${sanitizeDownloadFileName(playlist.name, 'playlist')}.m3u8`;
+    link.download = `${sanitizeDownloadFileName(playlist.name, 'playlist')}.${json ? 'folia-playlist.json' : 'm3u8'}`;
     document.body.appendChild(link);
     link.click();
     link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 };
+
+export const downloadLocalPlaylistM3u8 = (playlist: LocalPlaylist, localSongs: LocalSong[]): void =>
+    downloadLocalPlaylist(playlist, localSongs, 'm3u8');

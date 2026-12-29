@@ -11,6 +11,8 @@
 // background's settings that are no tuning object come whole from its settings.ts.
 
 import { create } from 'zustand';
+import type { LyricRenderQuality } from '../types';
+import { LYRIC_RENDER_QUALITY_STORAGE_KEY, normalizeLyricRenderQuality } from '../utils/lyricRenderQuality';
 import { getVisualizerModeLabel } from '../components/visualizer/registry';
 import type { StoredTuning, VisualizerTuningSettings } from '../components/visualizer/tuningDefinition';
 import { getBackgroundSettingsSlices, getStoredVisualizerTunings } from '../components/visualizer/tuningRegistry';
@@ -29,6 +31,10 @@ type OwnSettingsState = {
     visualizerOpacity: number;
     visualizerBackgroundMode: VisualizerBackgroundMode | null;
     visualizerFrameRate: VisualizerFrameRate;
+    webBeat: boolean;
+    handleSetWebBeat: (enabled: boolean) => void;
+    lyricRenderQuality: LyricRenderQuality;
+    handleSetLyricRenderQuality: (patch: Partial<LyricRenderQuality>) => void;
     visualizerMode: VisualizerMode;
     randomVisualizerModePerSong: boolean;
     /** Snap animated glow blur radii to a bounded set. See components/visualizer/wordGlow.ts. */
@@ -102,6 +108,25 @@ export const useVisualizerSettingsStore = create<VisualizerSettingsState>((set, 
     visualizerOpacity: readStoredVisualizerOpacity(),
     visualizerBackgroundMode: readStoredVisualizerBackgroundMode(),
     visualizerFrameRate: readStoredVisualizerFrameRate(),
+    webBeat: (() => {
+        try { return localStorage.getItem('visualizer_web_beat') === '1'; }
+        catch { return false; }
+    })(),
+    handleSetWebBeat: webBeat => {
+        try { localStorage.setItem('visualizer_web_beat', webBeat ? '1' : '0'); }
+        catch { /* The active session can still use beat detection. */ }
+        set({ webBeat });
+    },
+    lyricRenderQuality: (() => {
+        try { return normalizeLyricRenderQuality(JSON.parse(localStorage.getItem(LYRIC_RENDER_QUALITY_STORAGE_KEY) ?? 'null')); }
+        catch { return normalizeLyricRenderQuality(null); }
+    })(),
+    handleSetLyricRenderQuality: patch => set(state => {
+        const lyricRenderQuality = normalizeLyricRenderQuality({ ...state.lyricRenderQuality, ...patch });
+        try { localStorage.setItem(LYRIC_RENDER_QUALITY_STORAGE_KEY, JSON.stringify(lyricRenderQuality)); }
+        catch { /* Keep the setting for this session when storage is unavailable. */ }
+        return { lyricRenderQuality };
+    }),
     visualizerMode: readStoredVisualizerMode(),
     randomVisualizerModePerSong: getStoredBoolean('random_visualizer_mode_per_song', false),
     glowBlurQuantize: readStoredGlowBlurQuantize(),

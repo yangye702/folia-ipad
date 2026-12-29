@@ -1,4 +1,5 @@
 import React from 'react';
+import type { BeatEffectDef } from '../../services/beatFx/beatEffects';
 import { type MotionValue } from 'framer-motion';
 import {
     type AudioBands,
@@ -129,10 +130,13 @@ export interface VisualizerSettingsPanelProps<T = any> {
 }
 
 /** Compact mode-owned controls; changes use the existing stored tuning action. */
-export type VisualizerQuickControlsProps<T = any> = Pick<VisualizerSettingsPanelProps<T>, 't' | 'isDaylight' | 'theme' | 'tuning' | 'onTuningChange'>;
+export type VisualizerQuickControlsProps<T = any> = Pick<VisualizerSettingsPanelProps<T>, 't' | 'isDaylight' | 'theme' | 'tuning' | 'onTuningChange'> & { onClosePanel?: () => void };
 
 export interface VisualizerRegistryEntry {
     mode: VisualizerMode;
+    showsBackground?: (tunings: VisualizerTuningBundle) => boolean;
+    beatEffects?: readonly BeatEffectDef[];
+    beatEffectOnScreen?: (effectId: string, tunings: VisualizerTuningBundle, pageTransparent: boolean) => boolean;
     order: number;
     labelKey: string;
     labelFallback: string;

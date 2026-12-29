@@ -9,7 +9,8 @@ interface QuickControlChipProps {
     onClick: () => void;
     label: string;
     title: string;
-    isDaylight: boolean;
+    isDaylight?: boolean;
+    disabled?: boolean;
 }
 
 export const QuickControlChip: React.FC<QuickControlChipProps> = ({
@@ -17,9 +18,11 @@ export const QuickControlChip: React.FC<QuickControlChipProps> = ({
     label,
     title,
     isDaylight,
+    disabled,
 }) => (
     <button
         type="button"
+        disabled={disabled}
         onClick={onClick}
         className={`h-6 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 rounded-md px-1.5 text-[10px] font-bold transition-all ${isDaylight ? 'bg-white shadow-sm hover:bg-white/90' : 'bg-white/20 shadow-sm hover:bg-white/30'}`}
         title={title}
@@ -33,7 +36,7 @@ interface QuickControlToggleProps {
     active: boolean;
     onToggle: () => void;
     label: string;
-    theme: Theme;
+    theme?: Theme;
     children: React.ReactNode;
 }
 
@@ -48,11 +51,16 @@ export const QuickControlToggle: React.FC<QuickControlToggleProps> = ({
         type="button"
         onClick={onToggle}
         className={`flex h-6 w-6 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 items-center justify-center rounded-md transition-all ${active ? '' : 'opacity-40 hover:opacity-100'}`}
-        style={active ? { color: theme.accentColor } : undefined}
+        style={active ? { color: theme?.accentColor ?? 'var(--st-accent)' } : undefined}
         title={label}
         aria-label={label}
         aria-pressed={active}
     >
         {children}
     </button>
+);
+
+/** The value after `current` in `values`, from the first again after the last: what a chip that cycles shows next. */
+export const cycleValue = <T,>(values: readonly T[], current: T): T => (
+    values[(values.indexOf(current) + 1) % values.length]
 );

@@ -168,10 +168,11 @@ export type LibraryHomeActionsSnapshot = {
 /** 首页动作的结果（存判别式；要显示的提示已经经端口发出）。 */
 export type LibraryHomeActionResult =
     | { ok: true }
-    | { ok: false; reason: 'busy' | 'unsupported' | 'failed' };
+    | { ok: false; reason: 'busy' | 'unsupported' | 'failed' | 'cancelled' };
 
 /** 歌单文件导入的结果（端口把曲库服务的结果压成这几个数）。 */
 export type LibraryHomePlaylistImportResult = {
+    cancelled?: boolean;
     /** 建出来的歌单名；一首都没匹配上时为 null（不建歌单）。 */
     playlistName: string | null;
     matchedCount: number;

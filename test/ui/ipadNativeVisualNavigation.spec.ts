@@ -68,7 +68,10 @@ for (const viewport of [{ width: 820, height: 1180 }, { width: 1180, height: 820
             await expect.poll(async () => (await state()).mode).toBe('classic');
             await page.getByRole('button', { name: '歌词样式', exact: true }).tap();
             const lyrics = page.getByRole('radiogroup', { name: '歌词样式', exact: true });
-            await expect(lyrics.getByRole('radio')).toHaveCount(14);
+            expect(entries.lyrics.map(entry => entry.value)).toEqual(expect.arrayContaining([
+                'hanabi', 'machi', 'metaphor', 'miro', 'nebbia', 'tune',
+            ]));
+            await expect(lyrics.getByRole('radio')).toHaveCount(20);
             await lyrics.getByRole('radio', { name: entries.lyrics.find(entry => entry.value === 'monet')!.label, exact: true }).tap();
             await expect.poll(async () => (await state()).mode).toBe('monet');
             await page.getByRole('button', { name: '背景类型', exact: true }).tap();
