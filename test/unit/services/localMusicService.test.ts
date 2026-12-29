@@ -9,6 +9,8 @@ import {
     extractMetadataFromFilename,
     getAudioFromFile,
     getAudioFromLocalSong,
+    getFileFromLocalSong,
+    getLocalSongArrayBuffer,
     importFolder,
     resyncAllFolders,
     resyncFolder,
@@ -297,6 +299,42 @@ describe('localMusicService', () => {
             const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:unchanged-file');
             expect(await getAudioFromFile(file)).toBe('blob:unchanged-file');
             expect(createUrl).toHaveBeenCalledWith(file);
+        });
+    });
+
+    describe('private Files imports', () => {
+        const root = 'Files-00000000-0000-4000-8000-000000000009';
+        const song = createSong({ id: 'private-track', folderName: root, filePath: `${root}/Track 01.mp3` });
+        const mountCopy = (file: FakeFileHandle) => {
+            const directory = new FakeDirectoryHandle(root, [file]);
+            const imports = new FakeDirectoryHandle('folia-file-imports', [directory]);
+            vi.stubGlobal('navigator', { storage: { getDirectory: async () => new FakeDirectoryHandle('', [imports]) } });
+            vi.mocked(getLocalSongs).mockResolvedValue([{ ...song }]);
+        };
+        afterEach(() => {
+            vi.restoreAllMocks();
+            vi.unstubAllGlobals();
+        });
+
+        it.each(['unreadable', 'truncated'])('keeps the index and snapshot when a rescan finds a private copy that is %s', async fault => {
+            const file = new FakeFileHandle(song.fileName, { content: 'aud' });
+            if (fault === 'unreadable') vi.spyOn(file, 'getFile').mockRejectedValue(new DOMException('Gone', 'NotReadableError'));
+            mountCopy(file);
+            await expect(resyncFolder(root)).rejects.toMatchObject({ name: 'NotReadableError' });
+            expect(deleteLocalSong).not.toHaveBeenCalled();
+            expect(saveLocalSongs).not.toHaveBeenCalled();
+            expect(saveLocalLibrarySnapshot).not.toHaveBeenCalled();
+        });
+
+        it.each(['', 'aud'])('does not play incomplete private bytes via a fallback handle (%j)', async content => {
+            const file = new FakeFileHandle(song.fileName, { content });
+            mountCopy(file);
+            const current = { ...song, id: 'private-' + content, fileHandle: file as unknown as FileSystemFileHandle };
+            const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:incomplete');
+            expect(await getAudioFromLocalSong(current)).toBeNull();
+            expect(createUrl).not.toHaveBeenCalled();
+            expect(await getFileFromLocalSong(current)).toBeNull();
+            expect(await getLocalSongArrayBuffer(current)).toBeNull();
         });
     });
 

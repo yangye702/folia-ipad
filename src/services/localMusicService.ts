@@ -1,7 +1,7 @@
 import { isAutomaticMetadataCandidateReliable } from './metadataMatchPolicy';
 import { recordMatchDiagnostic } from './matchingDiagnostics';
 import { sourceProvidesSongMetadata } from '../utils/lyrics/matchResult';
-import { pickLocalFiles, copyLocalFiles, getCopiedLocalFilesDirectory, readCopiedLocalAudio } from './localFilesImport';
+import { pickLocalFiles, copyLocalFiles, isCopiedLocalFilesRoot, getCopiedLocalFilesDirectory, readCopiedLocalAudio } from './localFilesImport';
 import { LocalSong, LyricData, LocalLibrarySnapshot, LocalLibrarySnapshotFile, LocalLibrarySnapshotNode, type SongResult } from '../types';
 import { saveLocalSong, saveLocalSongs, deleteLocalSong as dbDeleteLocalSong, deleteLocalSongs as dbDeleteLocalSongs, saveDirHandles, getDirHandles, deleteDirHandle, getLocalSongs, getLocalLibrarySnapshot, saveLocalLibrarySnapshot, deleteLocalLibrarySnapshot } from './db';
 import { getLocalPlaylists, saveLocalPlaylists } from './localPlaylistService';
@@ -608,6 +608,14 @@ async function collectImportDiffPlan(
 ): Promise<ImportDiffPlan> {
     const ignoredFolderPaths = previousSnapshot?.ignoredFolderPaths || [];
     const traversalResult = await buildSnapshotTree(dirHandle, rootFolderName, rootFolderName, [], new Map(), new Set(ignoredFolderPaths));
+    // A Files import is a fixed copy. An incomplete read must never become a deletion or
+    // overwrite the last good song size, metadata and snapshot during a rescan.
+    if (isCopiedLocalFilesRoot(rootFolderName) && existingSongs.some(song => {
+        const file = traversalResult.filesByPath.get(song.filePath)?.file;
+        return !file || file.size === 0 || file.size !== song.fileSize;
+    })) {
+        throw new DOMException('Incomplete private audio library', 'NotReadableError');
+    }
     const snapshot: LocalLibrarySnapshot = {
         rootFolderName,
         scannedAt: Date.now(),
@@ -1621,66 +1629,42 @@ async function cleanupDirHandleIfUnused(rootFolderName: string): Promise<void> {
     }
 }
 
+// Keep playback, recovery and byte reads on the same validated source. A stale handle
+// must not turn a rejected private copy into a playable URL for an empty or partial file.
+async function readLocalSong<T>(song: LocalSong, read: (file: File) => Promise<T>): Promise<T | null> {
+    const root = getRootFolderName(song) ?? '';
+    const valid = (file: File) => !isCopiedLocalFilesRoot(root) || (file.size > 0 && file.size === song.fileSize);
+    // OPFS imports are our own files, not external Files-app handles. Reopen by
+    // the persisted path even when Safari has dropped the IDB directory handle.
+    const copiedFile = await readCopiedLocalAudio(root, song.filePath);
+    if (copiedFile && valid(copiedFile)) return read(copiedFile);
+
+    const tryHandle = async (handle: FileSystemFileHandle | null) => {
+        if (!handle) return null;
+        try {
+            const file = await handle.getFile();
+            if (valid(file)) return await read(file);
+        } catch (error) {
+            console.warn('[LocalMusic] Failed to read local audio handle:', error);
+        }
+        // File may have been moved or the stored handle may have become stale.
+        fileHandleMap.delete(song.id);
+        return null;
+    };
+
+    const result = await tryHandle(await getAccessibleFileHandle(song));
+    return result ?? await tryHandle(await recoverFileHandleFromPersistedDirectory(song));
+}
+
 // Get audio blob from local song using fileHandle
 // Returns blob URL if fileHandle exists, null otherwise
 export async function getAudioFromLocalSong(song: LocalSong): Promise<string | null> {
-    // OPFS imports are our own files, not external Files-app handles. Reopen by
-    // the persisted path even when Safari has dropped the IDB directory handle.
-    const copiedFile = await readCopiedLocalAudio(getRootFolderName(song) ?? '', song.filePath);
-    if (copiedFile) return getAudioFromFile(copiedFile);
-
-    const fileHandle = await getAccessibleFileHandle(song);
-
-    if (fileHandle) {
-        try {
-            const file = await fileHandle.getFile();
-            return await getAudioFromFile(file);
-        } catch (error) {
-            console.error('[LocalMusic] Failed to get file from handle:', error);
-            // File may have been moved or the stored handle may have become stale.
-            fileHandleMap.delete(song.id);
-        }
-    }
-
-    const recoveredHandle = await recoverFileHandleFromPersistedDirectory(song);
-    if (recoveredHandle) {
-        try {
-            const file = await recoveredHandle.getFile();
-            return await getAudioFromFile(file);
-        } catch (error) {
-            console.error('[LocalMusic] Failed to get file from recovered directory handle:', error);
-            fileHandleMap.delete(song.id);
-        }
-    }
-
-    // No accessible handle available - permission may need to be restored or the file moved.
-    console.warn(`[LocalMusic] No accessible handle for song ${song.id}. Permission restore or re-import is required.`);
-    return null;
+    return readLocalSong(song, getAudioFromFile);
 }
 
 /** Resolves the current File for playback recovery without changing the song or minting a URL. */
 export async function getFileFromLocalSong(song: LocalSong): Promise<File | null> {
-    const copiedFile = await readCopiedLocalAudio(getRootFolderName(song) ?? '', song.filePath);
-    if (copiedFile) return copiedFile;
-    const fileHandle = await getAccessibleFileHandle(song);
-    if (fileHandle) {
-        try {
-            return await fileHandle.getFile();
-        } catch (error) {
-            console.warn(`[LocalMusic] Failed to read local recovery input for ${song.id}:`, error);
-            fileHandleMap.delete(song.id);
-        }
-    }
-
-    const recoveredHandle = await recoverFileHandleFromPersistedDirectory(song);
-    if (!recoveredHandle) return null;
-    try {
-        return await recoveredHandle.getFile();
-    } catch (error) {
-        console.warn(`[LocalMusic] Failed to read recovered local input for ${song.id}:`, error);
-        fileHandleMap.delete(song.id);
-        return null;
-    }
+    return readLocalSong(song, async file => file);
 }
 
 /**
@@ -1692,20 +1676,7 @@ export async function getFileFromLocalSong(song: LocalSong): Promise<File | null
  * but returns the ArrayBuffer. Null when no handle can be reached - permission not restored, or moved.
  */
 export async function getLocalSongArrayBuffer(song: LocalSong): Promise<ArrayBuffer | null> {
-    const copiedFile = await readCopiedLocalAudio(getRootFolderName(song) ?? '', song.filePath);
-    if (copiedFile) return copiedFile.arrayBuffer();
-    const fileHandle = await getAccessibleFileHandle(song);
-    if (!fileHandle) {
-        console.warn(`[LocalMusic] No accessible handle for song ${song.id} (automix bytes)`);
-        return null;
-    }
-    try {
-        return await (await fileHandle.getFile()).arrayBuffer();
-    } catch (error) {
-        console.error('[LocalMusic] Failed to read local bytes:', error);
-        fileHandleMap.delete(song.id);
-        return null;
-    }
+    return readLocalSong(song, file => file.arrayBuffer());
 }
 
 // Extracts and persists one song's embedded cover after an explicit playback-time request.

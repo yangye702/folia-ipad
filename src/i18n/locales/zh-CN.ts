@@ -3432,6 +3432,8 @@ export default {
     "deleteFolderNote": "磁盘文件不变。",
     "deleteSubfolderMessage": "移除“{{folderName}}”并忽略扫描，可在全部视图恢复。磁盘文件不变。",
     "deleteRootFolderMessage": "从曲库移除“{{folderName}}”及全部歌曲。磁盘文件不变。",
+    "importStorageFull": "网站存储空间不足。请腾出设备空间，或分批选择较少的歌曲。请勿清除网站数据，以免丢失曲库。",
+    "importReadFailed": "无法完整读取音频。请确认文件可用，导入完成前保持外接存储连接。",
     "importNotSupported": "当前浏览器不支持文件夹导入",
     "insecureHttpDisabled": "远程 HTTP 环境已禁用本地曲库，请使用 HTTPS、localhost 或 Electron 客户端。",
     "resyncFailed": "重新同步文件夹失败，请重试。",

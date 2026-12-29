@@ -3331,6 +3331,8 @@ export default {
     "deleteFolderMessage": "Anda akan menghapus \"{{folderName}}\" dari perpustakaan Anda.",
     "deleteFolderCount": "Ini akan menghapus total {{count}} lagu dari perpustakaan Anda, termasuk subfolder bersarang.",
     "deleteFolderNote": "Catatan: Ini hanya akan menghapus lagu dari perpustakaan Anda. File Anda di disk tidak akan terpengaruh.",
+    "importStorageFull": "Penyimpanan situs tidak cukup. Kosongkan ruang perangkat atau pilih lebih sedikit lagu. Menghapus data situs dapat menghapus koleksi musik Anda.",
+    "importReadFailed": "File audio tidak dapat dibaca sepenuhnya. Pastikan file tersedia dan penyimpanan eksternal tetap terhubung hingga impor selesai.",
     "importNotSupported": "Impor folder tidak didukung di browser ini atau dibatalkan",
     "insecureHttpDisabled": "Perpustakaan lokal dinonaktifkan di HTTP remote. Gunakan HTTPS, localhost, atau aplikasi Electron.",
     "resyncFailed": "Gagal menyinkronkan ulang folder. Silakan coba lagi.",

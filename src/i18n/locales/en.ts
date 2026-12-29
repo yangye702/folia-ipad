@@ -3433,6 +3433,8 @@ export default {
     "deleteFolderNote": "Disk files stay unchanged.",
     "deleteSubfolderMessage": "Remove “{{folderName}}” and skip future scans. Restore in All view. Disk files stay unchanged.",
     "deleteRootFolderMessage": "Remove “{{folderName}}” and all its tracks from the library. Disk files stay unchanged.",
+    "importStorageFull": "Not enough site storage. Free up device space or select fewer songs. Clearing site data can erase your library.",
+    "importReadFailed": "Could not read the complete audio file. Check that the file is available and keep external storage connected until import finishes.",
     "importNotSupported": "Folder import not supported in this browser or cancelled",
     "insecureHttpDisabled": "Local library is disabled on remote HTTP. Use HTTPS, localhost, or the Electron app.",
     "resyncFailed": "Failed to resync folder. Please try again.",

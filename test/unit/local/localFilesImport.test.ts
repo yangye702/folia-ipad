@@ -64,3 +64,20 @@ it('never reads outside the private import root', async () => {
     expect(await readCopiedLocalAudio('outside', '../secret.mp3')).toBeNull();
     expect(getDirectory).not.toHaveBeenCalled();
 });
+
+it.each(['empty source', 'short copy', 'unreadable copy'])('rejects %s before handing the folder to the scanner', async fault => {
+    const source = new File([fault === 'empty source' ? '' : 'audio'], 'one.mp3');
+    const copy = new File([fault === 'short copy' ? 'aud' : source], source.name);
+    if (fault === 'unreadable copy') {
+        vi.spyOn(copy, 'slice').mockImplementation(() => { throw new DOMException('Unavailable', 'NotReadableError'); });
+    }
+    const handle = {
+        createWritable: async () => ({ write: vi.fn(), close: vi.fn() }),
+        getFile: async () => copy,
+    };
+    const directory = { getFileHandle: async () => handle };
+    const imports = { getDirectoryHandle: async () => directory, removeEntry: vi.fn().mockResolvedValue(undefined) };
+    vi.stubGlobal('navigator', { storage: { getDirectory: async () => ({ getDirectoryHandle: async () => imports }) } });
+    await expect(copyLocalFiles([source])).rejects.toMatchObject({ name: 'NotReadableError' });
+    if (source.size) expect(imports.removeEntry).toHaveBeenCalledWith(expect.stringMatching(/^Files-/), { recursive: true });
+});

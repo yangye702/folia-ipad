@@ -4,13 +4,17 @@ import { writeOpfsFile } from '../utils/writeOpfsFile';
 const IMPORTS_DIRECTORY = 'folia-file-imports';
 const IMPORTED_ROOT_NAME = /^Files-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
+const AUDIO_FILE = /\.(mp3|flac|m4a|wav|ogg|opus|aac)$/i;
+
+export const isCopiedLocalFilesRoot = (name: string) => IMPORTED_ROOT_NAME.test(name);
+
 /**
  * Safari can reopen our origin-private import folder directly, even if the
  * FileSystemDirectoryHandle persisted in IndexedDB was not restored.
  * Only resolve Folia-created UUID roots; never scan arbitrary device files.
  */
 export async function getCopiedLocalFilesDirectory(rootFolderName: string): Promise<FileSystemDirectoryHandle | null> {
-    if (!IMPORTED_ROOT_NAME.test(rootFolderName)) return null;
+    if (!isCopiedLocalFilesRoot(rootFolderName)) return null;
     if (typeof navigator === 'undefined' || typeof navigator.storage?.getDirectory !== 'function') return null;
     try {
         const root = await navigator.storage.getDirectory();
@@ -65,7 +69,9 @@ export function pickLocalFiles(): Promise<File[]> {
 }
 
 export async function copyLocalFiles(files: File[]): Promise<FileSystemDirectoryHandle | null> {
-    if (!files.some(file => /\.(mp3|flac|m4a|wav|ogg|opus|aac)$/i.test(file.name))) return null;
+    const audio = files.filter(file => AUDIO_FILE.test(file.name));
+    if (!audio.length) return null;
+    if (audio.some(file => !file.size)) throw new DOMException('Empty audio file', 'NotReadableError');
     const root = await navigator.storage.getDirectory();
     const imports = await root.getDirectoryHandle(IMPORTS_DIRECTORY, { create: true });
     const name = `Files-${crypto.randomUUID()}`;
@@ -77,6 +83,13 @@ export async function copyLocalFiles(files: File[]): Promise<FileSystemDirectory
             names.add(file.name);
             const handle = await directory.getFileHandle(file.name, { create: true });
             await writeOpfsFile(handle, file);
+            // Check the closed copy, not the picker File. Probe its end without buffering the track.
+            if (AUDIO_FILE.test(file.name)) {
+                const copy = await handle.getFile();
+                if (copy.size !== file.size || (await copy.slice(-1).arrayBuffer()).byteLength !== 1) {
+                    throw new DOMException('Incomplete private audio copy', 'NotReadableError');
+                }
+            }
         }
         // A browser may decline persistence; normal quota/eviction rules still apply.
         await navigator.storage.persist?.().catch(() => false);
