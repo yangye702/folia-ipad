@@ -67,3 +67,58 @@ test('Files fallback imports two MP3s, retains them after reload and plays both 
     expect((await snapshot()).lines?.join(' ')).toContain('local lyric');
     await expect(page.getByText(/First local lyric|Second local lyric|track keeps playing/).first()).toBeVisible();
 });
+
+test('selecting the identical Files batch again reuses private bytes and song IDs without directory handles', async ({ page }) => {
+    test.setTimeout(180_000);
+    await installBaseState(page, { neteaseMode: 'guest' });
+    await page.addInitScript(() => {
+        delete (window as any).electron;
+        delete (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker;
+        (window as any).__appModule = (name: string) => import(/* @vite-ignore */ name);
+    });
+    await mockNeteaseApi(page, 'guest');
+    await openApp(page);
+
+    const select = async (names: string[]) => {
+        const chooser = page.waitForEvent('filechooser');
+        const result = page.evaluate(async () => {
+            const service = await (window as any).__appModule('/src/services/localMusicService.ts');
+            return (await service.importFolder()).map((song: { id: string }) => song.id).sort();
+        });
+        await (await chooser).setFiles(names.map(name => path.resolve('test/fixtures/ipad-local', name)));
+        return result;
+    };
+    const files = ['one.mp3', 'two.mp3', 'one.lrc', 'two.lrc', 'cover.png'];
+    const ids = await select(files);
+    expect(ids).toHaveLength(2);
+    const records = () => page.evaluate(async () => {
+        const db = await (window as any).__appModule('/src/services/db.ts');
+        return (await db.getLocalSongs()).map(({ id, filePath, localCoverAssetId, localLyricsContent, duration }: any) =>
+            ({ id, filePath, localCoverAssetId, localLyricsContent, duration }));
+    });
+    await expect.poll(async () => (await records()).filter((s: any) => s.duration > 0 && s.localCoverAssetId && s.localLyricsContent).length).toBe(2);
+    const before = await records();
+    const playlist = await page.evaluate(async () => {
+        const db = await (window as any).__appModule('/src/services/db.ts');
+        const playlists = await (window as any).__appModule('/src/services/localPlaylistService.ts');
+        await db.removeFromCache('local_dir_handles');
+        return playlists.createLocalPlaylist('USB', await db.getLocalSongs());
+    });
+    await page.reload();
+    await waitForAppMounted(page);
+    const repeated = await select([...files].reverse());
+    const roots = await page.evaluate(async () => {
+        const imports = await (await navigator.storage.getDirectory()).getDirectoryHandle('folia-file-imports');
+        const names = [];
+        for await (const name of imports.keys()) names.push(name);
+        return names;
+    });
+    expect(roots).toEqual([before[0].filePath.split('/')[0]]);
+    expect(repeated).toEqual(ids);
+    expect(await records()).toEqual(before);
+    const restored = await page.evaluate(async () => {
+        const playlists = await (window as any).__appModule('/src/services/localPlaylistService.ts');
+        return (await playlists.getLocalPlaylists()).find((list: { name: string }) => list.name === 'USB');
+    });
+    expect(restored).toMatchObject({ id: playlist.id, songIds: playlist.songIds });
+});

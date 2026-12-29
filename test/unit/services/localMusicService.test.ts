@@ -32,6 +32,7 @@ import {
     saveToCache,
 } from '@/services/db';
 import { removeCachedCover } from '@/services/coverCache';
+import { findIdenticalLocalFiles } from '@/services/localFilesImport';
 import { useLyricSettingsStore } from '@/stores/useLyricSettingsStore';
 import { DEFAULT_LOCAL_LYRIC_FORMAT_ORDER } from '@/utils/lyrics/localLyricFormatOrder';
 import { applyUploadedLocalLyrics } from '@/utils/lyrics/localLyricsUpload';
@@ -305,8 +306,8 @@ describe('localMusicService', () => {
     describe('private Files imports', () => {
         const root = 'Files-00000000-0000-4000-8000-000000000009';
         const song = createSong({ id: 'private-track', folderName: root, filePath: `${root}/Track 01.mp3` });
-        const mountCopy = (file: FakeFileHandle) => {
-            const directory = new FakeDirectoryHandle(root, [file]);
+        const mountCopy = (...files: FakeFileHandle[]) => {
+            const directory = new FakeDirectoryHandle(root, files);
             const imports = new FakeDirectoryHandle('folia-file-imports', [directory]);
             vi.stubGlobal('navigator', { storage: { getDirectory: async () => new FakeDirectoryHandle('', [imports]) } });
             vi.mocked(getLocalSongs).mockResolvedValue([{ ...song }]);
@@ -314,6 +315,41 @@ describe('localMusicService', () => {
         afterEach(() => {
             vi.restoreAllMocks();
             vi.unstubAllGlobals();
+        });
+
+        it('only reuses identical, fully indexed batches, including sidecars and artwork', async () => {
+            mountCopy(new FakeFileHandle(song.fileName), new FakeFileHandle('Track 01.lrc'), new FakeFileHandle('cover.png'));
+            const mp3 = new File(['audio'], song.fileName);
+            const lyrics = new File(['audio'], 'Track 01.lrc');
+            const cover = new File(['audio'], 'cover.png');
+            const selected = [cover, mp3, lyrics];
+            const edited = { ...song, title: 'My title', localLyricsContent: 'My lyrics' };
+            const existing = await findIdenticalLocalFiles(selected, [edited]);
+            expect(existing?.[0]).toBe(edited);
+            expect(await findIdenticalLocalFiles(selected, [])).toBeNull();
+            expect(await findIdenticalLocalFiles([mp3, lyrics], [edited])).toBeNull();
+            expect(await findIdenticalLocalFiles([...selected, cover], [edited])).toBeNull();
+            expect(await findIdenticalLocalFiles([...selected, new File(['new'], 'two.mp3')], [edited])).toBeNull();
+            for (const changed of selected) {
+                const modified = selected.map(file => file === changed ? new File(['other'], file.name) : file);
+                expect(await findIdenticalLocalFiles(modified, [edited])).toBeNull();
+            }
+        });
+
+        it('compares past the first MiB, even when the name and size match', async () => {
+            const head = new Uint8Array(1024 * 1024);
+            mountCopy(new FakeFileHandle(song.fileName, { content: new Blob([head, 'a']) }));
+            const selected = new File([head, 'b'], song.fileName);
+            const indexed = { ...song, fileSize: selected.size };
+            expect(await findIdenticalLocalFiles([selected], [indexed])).toBeNull();
+        });
+
+        it('allows a fresh import if the old private copy cannot be read', async () => {
+            const file = new FakeFileHandle(song.fileName);
+            vi.spyOn(file, 'getFile').mockRejectedValue(new DOMException('Gone', 'NotFoundError'));
+            mountCopy(file);
+            expect(await findIdenticalLocalFiles([new File(['audio'], song.fileName)], [song])).toBeNull();
+            expect(deleteLocalSong).not.toHaveBeenCalled();
         });
 
         it.each(['unreadable', 'truncated'])('keeps the index and snapshot when a rescan finds a private copy that is %s', async fault => {

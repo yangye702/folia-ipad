@@ -1,7 +1,7 @@
 import { isAutomaticMetadataCandidateReliable } from './metadataMatchPolicy';
 import { recordMatchDiagnostic } from './matchingDiagnostics';
 import { sourceProvidesSongMetadata } from '../utils/lyrics/matchResult';
-import { pickLocalFiles, copyLocalFiles, isCopiedLocalFilesRoot, getCopiedLocalFilesDirectory, readCopiedLocalAudio } from './localFilesImport';
+import { pickLocalFiles, copyLocalFiles, findIdenticalLocalFiles, isCopiedLocalFilesRoot, getCopiedLocalFilesDirectory, readCopiedLocalAudio } from './localFilesImport';
 import { LocalSong, LyricData, LocalLibrarySnapshot, LocalLibrarySnapshotFile, LocalLibrarySnapshotNode, type SongResult } from '../types';
 import { saveLocalSong, saveLocalSongs, deleteLocalSong as dbDeleteLocalSong, deleteLocalSongs as dbDeleteLocalSongs, saveDirHandles, getDirHandles, deleteDirHandle, getLocalSongs, getLocalLibrarySnapshot, saveLocalLibrarySnapshot, deleteLocalLibrarySnapshot } from './db';
 import { getLocalPlaylists, saveLocalPlaylists } from './localPlaylistService';
@@ -182,11 +182,6 @@ async function getImportDirectoryHandle(expectedRootName?: string): Promise<File
 
         return persistedHandle;
     }
-
-    const availability = getLocalLibraryAvailability();
-    if (!availability.supported) throw new Error(`Local library unavailable: ${availability.reason}`);
-
-    if (!('showDirectoryPicker' in window)) return await copyLocalFiles(await pickLocalFiles());
 
     // @ts-ignore - showDirectoryPicker is not in all TypeScript definitions
     return await window.showDirectoryPicker();
@@ -1140,6 +1135,21 @@ async function hydrateImportedSongsInBackground(rootFolderName: string, songs: L
 export async function importFolder(expectedRootName?: string): Promise<LocalSong[]> {
     // Request access in the user gesture before waiting for other library writes.
     try {
+        if (!expectedRootName) {
+            const availability = getLocalLibraryAvailability();
+            if (!availability.supported) throw new Error(`Local library unavailable: ${availability.reason}`);
+            if (!('showDirectoryPicker' in window)) {
+                const files = await pickLocalFiles();
+                if (!files.length) return [];
+                // Check and copy inside the same mutation so concurrent imports see the first index.
+                return await runLocalFolderMutation(async () => {
+                    const existing = await findIdenticalLocalFiles(files, await getLocalSongs());
+                    if (existing) return existing;
+                    const directory = await copyLocalFiles(files);
+                    return directory ? importFolderContents(directory) : [];
+                });
+            }
+        }
         const dirHandle = await getImportDirectoryHandle(expectedRootName);
         if (!dirHandle) return [];
         return await runLocalFolderMutation(() => importFolderContents(dirHandle, expectedRootName));
