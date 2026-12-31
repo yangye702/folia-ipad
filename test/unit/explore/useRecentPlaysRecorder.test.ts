@@ -261,9 +261,9 @@ describe('recent plays recorder', () => {
         expect(recent.noteSongPlayed).toHaveBeenCalledTimes(2);
     });
 
-    it('records nothing for a song that is of no online platform, nor with nothing playing', () => {
+    it('records nothing for an external stage, nor with nothing playing', () => {
         const { audio, play } = player();
-        render(audio, { id: 'file', name: 'A file', durationMs: 20 * 1000, sourceRef: { kind: 'local', mediaId: 'file' } } as unknown as SongResult);
+        render(audio, { id: 'stage', name: 'External', durationMs: 20 * 1000, sourceRef: { kind: 'stage', mediaId: 'stage' } } as unknown as SongResult);
         play(60);
         render(audio, null);
         play(30);
@@ -301,6 +301,29 @@ describe('recent plays recorder', () => {
         afterEach(() => {
             vi.useRealTimers();
             vi.unstubAllGlobals();
+        });
+
+        it('records a heard file only in local history, without its file handle or transient artwork', () => {
+            const deck = player();
+            const file = {
+                id: 'file', name: 'A file', durationMs: 20000, isLocal: true, localRef: { songId: 'file' },
+                localData: { id: 'file', fileHandle: {} }, album: { id: 1, name: 'Album', coverUrl: 'blob:temporary' },
+                sourceRef: { kind: 'local', mediaId: 'file' },
+            } as unknown as SongResult;
+            render(deck.audio, file);
+            sound(deck, RECENT_PLAY_SECONDS - 1);
+            expect(recent.noteSongPlayed).not.toHaveBeenCalled();
+            sound(deck, 1);
+            expect(recent.noteSongPlayed.mock.calls).toEqual([[file, '']]);
+            const rows = record.real!.recentPlayRecordsOf({ kind: 'local' });
+            expect(rows).toHaveLength(1);
+            expect(rows[0].song).toMatchObject({ localRef: { songId: 'file' } });
+            expect(rows[0].song).not.toHaveProperty('localData');
+            expect(rows[0].song.album.coverUrl).toBeUndefined();
+            expect(recentIds()).toEqual([]);
+            sound(deck, 10);
+            expect(recent.noteSongListened).toHaveBeenCalledWith(file, '', 20000, false);
+            expect(againIds()).toEqual([]);
         });
 
         it('counts a song once for each time it is heard through: on repeat too, and not for a skip', () => {
