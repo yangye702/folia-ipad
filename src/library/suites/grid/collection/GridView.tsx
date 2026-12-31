@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, useMotionValue, animate, AnimatePresence, useDragControls, useIsPresent } from 'framer-motion';
-import { ChevronLeft, Crosshair, Disc, Download, Play, Plus, Loader2, Heart, ListPlus, Pencil, RefreshCw, Trash2, Star, Tags, Shuffle } from 'lucide-react';
+import { ChevronLeft, Crosshair, Disc, Download, Play, Plus, NotebookPen, Loader2, Heart, ListPlus, Pencil, RefreshCw, Trash2, Star, Tags, Shuffle } from 'lucide-react';
 import GridPanelToggleIndicator from '../shared/GridPanelToggleIndicator';
 import { useTranslation } from 'react-i18next';
 import { SongResult, type LocalSong, type StatusMessage, Theme, type UnifiedSong } from '../../../../types';
@@ -13,6 +13,7 @@ import { onlineFailureOf, type OnlineFailure } from '../../../../services/online
 import { onlineFailureMessage } from '../../../../services/onlineMusic/failure/onlineFailureTexts';
 import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
 import { GridLocateButton } from '../../../../components/app/playing-song-locator/GridLocateButton';
+import { collectToScratchpad, useScratchpadStore } from '../../../../stores/useScratchpadStore';
 import { usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { usePlayingSongLocatorStore } from '../../../../stores/usePlayingSongLocatorStore';
 import { answerLocateRequest, locatePlayingSongOnPage } from '../../../../components/app/playing-song-locator/playingSongLocator';
@@ -1221,6 +1222,9 @@ export const GridView: React.FC<GridViewProps> = ({
                                     if (isDraggingRef.current) return;
                                     centerOnIndex(idx, true);
                                 }}
+                                onCollect={mode === 'tracks' && item.rawTrack
+                                    ? () => collectToScratchpad([item.rawTrack!])
+                                    : undefined}
                                 onAddQueue={() => {
                                     if (mode === 'tracks' && onAddTrackToQueue && item.rawTrack) {
                                         onAddTrackToQueue(item.rawTrack);
@@ -2052,6 +2056,22 @@ export const GridView: React.FC<GridViewProps> = ({
                                         ? t('playlist.addFilteredTracksToQueue', { count: contextActionTracks.length })
                                         : t('navidrome.addToQueue')}
                                 </button>
+                                <div className="flex gap-1.5">
+                                    <button type="button" disabled={!contextActionTracks.length}
+                                        className="flex min-h-11 flex-1 items-center justify-center rounded-full bg-current/5 px-2 text-xs font-semibold disabled:opacity-40"
+                                        onClick={() => collectToScratchpad(contextActionTracks, { label: title })}>
+                                        {t('scratchpad.collectScope')}
+                                    </button>
+                                    <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full bg-current/5"
+                                        aria-label={t('scratchpad.open')} title={t('scratchpad.open')}
+                                        onClick={() => {
+                                            const pad = useScratchpadStore.getState();
+                                            pad.setTab('notes');
+                                            pad.setOpen(true);
+                                        }}>
+                                        <NotebookPen size={17} aria-hidden />
+                                    </button>
+                                </div>
                                 {canAddNavidromeToPlaylist && (
                                     <button
                                         onClick={() => setIsPlaylistPickerOpen(true)}

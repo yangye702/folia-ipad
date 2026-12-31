@@ -5,6 +5,7 @@ import { ChevronLeft } from 'lucide-react';
 import { loadCachedOrFetchCover } from './services/coverCache';
 import VisualizerRenderer from './components/visualizer/VisualizerRenderer';
 import CommandPalette from './components/command-palette/CommandPalette';
+import ScratchpadHost from './components/app/scratchpad/ScratchpadHost';
 import AddToPlaylistHost from './components/app/AddToPlaylistHost';
 import { useCommandPalette } from './components/command-palette/useCommandPalette';
 import { useCommandPaletteContext } from './hooks/useCommandPaletteContext';
@@ -2236,8 +2237,6 @@ export default function App() {
         isCommandPaletteOpen: commandPalette.isOpen,
         playQueue: playerDisplayQueue,
         playSong,
-        seekMainAudio,
-        moveQueueBlock,
         queueScrollRef,
         shuffleQueue,
         removeQueueSong,
@@ -2839,6 +2838,9 @@ export default function App() {
                 </FiaEditorHost>
             )}
 
+            <ScratchpadHost currentSong={currentSong} playQueue={playQueue} onSeek={seekMainAudio}
+                onMoveBlock={moveQueueBlock} onPlaySong={(song, queue) => void playSong(song, queue, false, { shouldNavigateToPlayer: false })}
+                localSongs={localSongs} localPlaylists={localPlaylists} refreshPlaylists={loadLocalPlaylists} />
             <ThemeQuickEditorHost onSaveAiTheme={saveEditedAiDualTheme} onSaveCustomTheme={saveCustomDualTheme} />
 
             {/* Mounted here rather than inside the panel that used to own it: the picker answers a

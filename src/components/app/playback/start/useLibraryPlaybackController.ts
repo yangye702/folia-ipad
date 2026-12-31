@@ -1,3 +1,4 @@
+import { localAudioFailureKey } from '../../../../services/localFilesImport';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { MotionValue } from 'framer-motion';
@@ -267,11 +268,12 @@ export function useLibraryPlaybackController({
             loadLocalPlaylists(),
         ]);
         setLocalSongs(songs);
+        const displayCatalog = { ...catalog, coverSongs: songs };
         const songsById = new Map(songs.map(song => [song.id, song]));
         const rebuild = (snapshot: SongResult): SongResult | null => {
             if (!isLocalPlaybackSong(snapshot)) return snapshot;
             const localSong = songsById.get(snapshot.localRef.songId);
-            return localSong ? buildLocalQueue([localSong], undefined, catalog)[0] || null : null;
+            return localSong ? buildLocalQueue([localSong], undefined, displayCatalog)[0] || null : null;
         };
         const playingBefore = usePlaybackStore.getState().currentSong;
         if (playingBefore && !rebuild(playingBefore)) {
@@ -507,7 +509,7 @@ export function useLibraryPlaybackController({
             useLyricSettingsStore.getState().localLyricsPriority,
         );
 
-        const catalog = await getLocalLibraryCatalogSnapshot();
+        const catalog = { ...await getLocalLibraryCatalogSnapshot(), coverSongs: localSongs };
         const unifiedSong = applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
             localSong: localData,
             matchedSong,
@@ -515,8 +517,8 @@ export function useLibraryPlaybackController({
             preferOnlineMetadata: false,
         }), catalog);
 
-        return { lyrics: resolvedLyrics.lyrics, lyricsSource: resolvedLyrics.source, coverUrl, unifiedSong, catalog };
-    }, []);
+        return { lyrics: resolvedLyrics.lyrics, lyricsSource: resolvedLyrics.source, coverUrl: coverUrl || unifiedSong.album?.coverUrl || null, unifiedSong, catalog };
+    }, [localSongs]);
 
     const loadCurrentSongLyricPreview = useCallback(async (): Promise<LyricData | null> => {
         if (!currentSong) {
@@ -656,7 +658,7 @@ export function useLibraryPlaybackController({
             // Another song was asked for while the file was read: this failure is not the listener's
             // any more, and is neither said nor told.
             if (stillWanted()) {
-                setStatusMsg({ type: 'error', text: t('status.localFileAccessError') || '' });
+                setStatusMsg({ type: 'error', text: t(localAudioFailureKey(localSong, 'status.localFileAccessError')) || '' });
                 notifyPlaybackFailed({ song: toReportedLocalSong(localSong), reason: null, phase: 'play', willAutoSkip: false });
             }
             return;

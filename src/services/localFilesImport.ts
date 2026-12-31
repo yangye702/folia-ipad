@@ -10,6 +10,13 @@ const isImportFile = (file: File) => AUDIO_FILE.test(file.name) || /\.(lrc|vtt|t
 
 export const isCopiedLocalFilesRoot = (name: string) => IMPORTED_ROOT_NAME.test(name);
 
+// A Files copy has no permission dialog to re-open. Offer the recovery appropriate to the index.
+export function localAudioFailureKey(song: LocalSong, external: 'status.localFileAccessError' | 'status.localFileReauthorize') {
+    const root = (song.filePath || song.folderName || '').split('/')[0];
+    if (!isCopiedLocalFilesRoot(root)) return external;
+    return song.copiedAudioDigest ? 'status.privateAudioUnavailable' : 'status.legacyPrivateAudioUnavailable';
+}
+
 /**
  * Safari can reopen our origin-private import folder directly, even if the
  * FileSystemDirectoryHandle persisted in IndexedDB was not restored.

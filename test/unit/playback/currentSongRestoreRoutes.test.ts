@@ -292,21 +292,40 @@ describe('fetching a remembered song\'s source again (restorePlaybackSourceForSo
         ]);
     });
 
-    it('a local file found again under another id: the key follows the rebuilt song', async () => {
+    it('a missing local id never plays an unrelated recording with the same title and similar duration', async () => {
         const { refs, watch, setLyrics } = watchWithRefs();
-        // Remembered under an id the library no longer has; found by its title and length.
-        const remembered = { ...localSong, id: 'gone', name: 'L', localRef: { songId: 'gone' }, sourceRef: { kind: 'local', mediaId: 'gone' } } as unknown as SongResult;
+        const remembered = { ...localSong, id: 'gone', name: 'L', durationMs: 150, localRef: { songId: 'gone' },
+            sourceRef: { kind: 'local', mediaId: 'gone' } } as unknown as SongResult;
         makeSongCurrent(remembered);
         watch.take();
 
-        await restorePlaybackSourceForSong(remembered, sourceParams(refs, setLyrics, [remembered]));
+        await expect(restorePlaybackSourceForSong(remembered, sourceParams(refs, setLyrics, [remembered]))).resolves.toBe('failed');
+        expect(watch.take()).toEqual(['cover=null key=local:gone']);
+        expect(refs.currentSongRef.current).toBe('local:gone');
+        expect(useStatusMessageStore.getState().message).toMatchObject({ text: 'status.localSongNotInLibrary' });
+    });
 
-        expect(watch.take().slice(0, 3)).toEqual([
-            'cover=null key=local:gone',
-            'wait local file l1 | song=L key=local:gone',
-            'song=L key=local:l1',
-        ]);
+    it('the exact local id wins over an earlier recording with the same title and a closer duration', async () => {
+        const { refs, watch, setLyrics } = watchWithRefs();
+        env.songs = [{ ...localRecord, id: 'other', duration: 150 }, localRecord];
+        const remembered = { ...localSong, name: 'L', durationMs: 150 };
+        makeSongCurrent(remembered);
+        watch.take();
+        await expect(restorePlaybackSourceForSong(remembered, sourceParams(refs, setLyrics, [remembered]))).resolves.toBe('restored');
+        expect(watch.take().filter(line => line.startsWith('wait local file'))).toEqual(['wait local file l1 | song=L key=local:l1']);
         expect(refs.currentSongRef.current).toBe('local:l1');
+    });
+
+    it('source-only and ambiguous legacy snapshots do not borrow another recording', async () => {
+        const { refs, watch, setLyrics } = watchWithRefs();
+        for (const sourceRef of [{ kind: 'local', mediaId: 'gone' } as const, undefined]) {
+            if (!sourceRef) env.songs = [localRecord, { ...localRecord, id: 'other' }];
+            const remembered = { ...localSong, id: 'gone', name: 'L', localRef: undefined, sourceRef };
+            makeSongCurrent(remembered);
+            watch.take();
+            await expect(restorePlaybackSourceForSong(remembered, sourceParams(refs, setLyrics, [remembered]))).resolves.toBe('failed');
+            expect(watch.take()).toEqual(['cover=null key=local:gone']);
+        }
     });
 
     it('a local file: writes nothing when another song was asked for in the meantime, and that ask keeps the key', async () => {
@@ -859,9 +878,9 @@ describe('a restore that is overtaken', () => {
         expect(useStatusMessageStore.getState().message).toBeNull();
     });
 
-    it('a local file found again under another id is restored to the end: the key it compares with follows the rebuilt song', async () => {
+    it('a legacy local file without library or source ids follows the uniquely rebuilt song to the end', async () => {
         const { refs, watch, setLyrics } = watchWithRefs();
-        const remembered = { ...localSong, id: 'gone', name: 'L', localRef: { songId: 'gone' }, sourceRef: { kind: 'local', mediaId: 'gone' } } as unknown as SongResult;
+        const remembered = { ...localSong, id: 'gone', name: 'L', localRef: undefined, sourceRef: undefined };
         makeSongCurrent(remembered);
         watch.take();
 

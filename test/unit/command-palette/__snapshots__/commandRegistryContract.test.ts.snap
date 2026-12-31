@@ -3,6 +3,8 @@
 exports[`command palette registry contract > keeps the registered command order stable 1`] = `
 [
   "filter-view",
+  "scratchpad-toggle",
+  "scratchpad-collect-current",
   "grid-sort-file-name",
   "grid-sort-modified-date",
   "grid-sort-album-track",

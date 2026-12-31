@@ -1,4 +1,5 @@
 import React from 'react';
+import { useScratchpadStore } from '../../stores/useScratchpadStore';
 import { List, useListRef, type RowComponentProps } from 'react-window';
 import { ListEnd, ListMusic, ListPlus, NotebookPen, PanelsTopLeft, Shuffle, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +21,11 @@ import { PanelIconButton } from './shell/PanelIconButton';
 // while more rows follow it fades at the bottom. A row plays its song; its three actions show
 // under the pointer and when the keyboard reaches them, or always for non-hover input.
 
-const PortableScratchpad = React.lazy(() => import('../app/scratchpad/PortableScratchpad'));
+const openScratchpad = () => {
+    const pad = useScratchpadStore.getState();
+    pad.setTab('comments');
+    pad.setOpen(true);
+};
 
 const ROW_PX = 48;
 /** The line above the list. */
@@ -34,8 +39,6 @@ interface QueueTabProps {
     playQueue: SongResult[];
     currentSong: SongResult | null;
     onPlaySong: (song: SongResult, queue: SongResult[]) => void;
-    onMoveBlock?: (indices: number[], target: number) => void;
-    onSeek?: (at: number) => void;
     queueScrollRef: React.RefObject<HTMLDivElement | null>;
     shouldScrollToCurrent?: boolean;
     onShuffle?: () => void;
@@ -132,8 +135,6 @@ const QueueTab: React.FC<QueueTabProps> = ({
     playQueue,
     currentSong,
     onPlaySong,
-    onSeek,
-    onMoveBlock,
     queueScrollRef,
     shouldScrollToCurrent = false,
     onShuffle,
@@ -238,19 +239,11 @@ const QueueTab: React.FC<QueueTabProps> = ({
         setIsSaveDialogOpen(true);
     };
 
-    const [scratchpadOpen, setScratchpadOpen] = React.useState(false);
-    const scratchpad = scratchpadOpen && (
-        <React.Suspense fallback={null}>
-            <PortableScratchpad currentSong={currentSong} playQueue={playQueue} onPlaySong={onPlaySong}
-                onMoveBlock={onMoveBlock} onSeek={onSeek} onClose={() => setScratchpadOpen(false)} />
-        </React.Suspense>
-    );
     if (playQueue.length === 0) {
         return (
             <>
                 <EmptyState icon={<ListMusic size={28} />}>{t('queue.empty')}</EmptyState>
-                <Button variant="quiet" onClick={() => setScratchpadOpen(true)}>{t('scratchpad.title')}</Button>
-                {scratchpad}
+                <Button variant="quiet" onClick={openScratchpad}>{t('scratchpad.title')}</Button>
             </>
         );
     }
@@ -263,7 +256,7 @@ const QueueTab: React.FC<QueueTabProps> = ({
                         {t('queue.title')}
                         <span className="ml-1.5 font-normal text-[color:var(--st-t3)]">{playQueue.length}</span>
                     </span>
-                    <PanelIconButton size="s" label={t('scratchpad.title')} onClick={() => setScratchpadOpen(true)}>
+                    <PanelIconButton size="s" label={t('scratchpad.title')} onClick={openScratchpad}>
                         <NotebookPen size={16} />
                     </PanelIconButton>
                     {canSaveLocalPlaylist && (
@@ -301,7 +294,6 @@ const QueueTab: React.FC<QueueTabProps> = ({
                 </div>
             </div>
 
-            {scratchpad}
             <TextInputDialog
                 isOpen={isSaveDialogOpen}
                 onClose={() => setIsSaveDialogOpen(false)}

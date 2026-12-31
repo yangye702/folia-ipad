@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { collectToScratchpad, useScratchpadStore } from '../../../stores/useScratchpadStore';
+import { CollectedSongs, type PlaylistAccess } from './CollectedSongs';
 import { useTranslation } from 'react-i18next';
 import type { SongResult } from '../../../types';
 import { getPlaybackSongKey, isLocalPlaybackSong } from '../../../utils/appPlaybackGuards';
@@ -13,7 +15,7 @@ import { recentPlayRecordsOf, watchRecentPlays } from '../home/explore/recentPla
 import { groupPlaysByDay, mergeRecentPlays } from './historyDays';
 
 // One touch-friendly sheet for the queue, the signed-in accounts' history and local song notes.
-type Props = {
+export type PortableScratchpadProps = PlaylistAccess & {
     currentSong: SongResult | null;
     playQueue: SongResult[];
     onPlaySong: (song: SongResult, queue: SongResult[]) => void;
@@ -22,10 +24,10 @@ type Props = {
     onClose: () => void;
 };
 
-const tabs = ['current', 'queue', 'history', 'notes'] as const;
+const tabs = ['current', 'collected', 'queue', 'history', 'notes'] as const;
 type Page = typeof tabs[number];
 const matches = (song: SongResult, term: string) =>
-    [song.name, ...song.artists.map(artist => artist.name), song.album.name].join(' ').toLocaleLowerCase().includes(term);
+    [song.name, ...(song.artists ?? []).map(artist => artist.name), song.album?.name].join(' ').toLocaleLowerCase().includes(term);
 
 function useHistory() {
     const [, bump] = useState(0);
@@ -39,9 +41,15 @@ function useHistory() {
     ], play => getPlaybackSongKey(play.song));
 }
 
-export default function PortableScratchpad({ currentSong, playQueue, onPlaySong, onSeek, onMoveBlock, onClose }: Props) {
+export default function PortableScratchpad({ currentSong, playQueue, onPlaySong, onSeek, onMoveBlock, onClose, ...library }: PortableScratchpadProps) {
     const { t } = useTranslation();
-    const [page, setPage] = useState<Page>(isLocalPlaybackSong(currentSong) ? 'current' : 'history');
+    const expanded = useScratchpadStore(state => state.isExpanded);
+    const [page, setPage] = useState<Page>(() => {
+        const tab = useScratchpadStore.getState().tab;
+        if (tab === 'notes') return 'collected';
+        if (tab === 'comments') return isLocalPlaybackSong(currentSong) ? 'current' : 'history';
+        return tab;
+    });
     const [selected, setSelected] = useState<SongResult | null>(null);
     const [filter, setFilter] = useState('');
     const [hits, setHits] = useState<Set<string> | null>(null);
@@ -61,6 +69,7 @@ export default function PortableScratchpad({ currentSong, playQueue, onPlaySong,
         setFilter('');
         setSelected(song);
         setPage(next);
+        useScratchpadStore.getState().setTab(next === 'collected' ? 'notes' : next === 'current' || next === 'notes' ? 'comments' : next);
         setLimit(50);
     };
     const play = (song: SongResult) => {
@@ -76,12 +85,16 @@ export default function PortableScratchpad({ currentSong, playQueue, onPlaySong,
         }, 180);
         return () => { alive = false; window.clearTimeout(timer); };
     }, [term, page, notes.rows]);
+    const collect = (songs: SongResult[]) => {
+        if (songs.length && !collectToScratchpad(songs).unsaved) open('collected');
+    };
     const row = (song: SongResult, id: string, detail?: string) => (
         <div key={id} className="flex items-center gap-2 border-b border-current/10 py-1">
             <button type="button" className="min-h-11 min-w-0 flex-1 text-left" onClick={() => play(song)}>
                 <span className="block truncate text-sm font-semibold">{song.name}</span>
                 <span className="block truncate text-xs text-[var(--st-t2)]">{detail || song.artists.map(artist => artist.name).join(', ') || song.album.name}</span>
             </button>
+            <SheetButton onClick={() => collect([song])}>{t('scratchpad.collect')}</SheetButton>
             {isLocalPlaybackSong(song) && <SheetButton onClick={() => open('current', song)}>{t('scratchpad.current')}</SheetButton>}
         </div>
     );
@@ -90,16 +103,20 @@ export default function PortableScratchpad({ currentSong, playQueue, onPlaySong,
     const results = notes.rows.filter(note => !term || hits?.has(note.key));
     const count = page === 'notes' ? results.length : page === 'queue' ? queue.length : records.length;
     return (
-        <Sheet isOpen title={t('scratchpad.title')} onClose={onClose} size="m">
+        <Sheet isOpen title={t('scratchpad.title')} onClose={onClose} size={expanded ? 'xl' : 'm'}>
             <div className="flex flex-wrap gap-1.5 pb-4">
                 {tabs.map(tab => (
                     <SheetButton key={tab} aria-pressed={page === tab} variant={page === tab ? 'primary' : undefined} onClick={() => open(tab)}>
                         {t('scratchpad.' + tab)}
                     </SheetButton>
                 ))}
+                <SheetButton aria-pressed={expanded} onClick={() => useScratchpadStore.getState().setExpanded(!expanded)}>
+                    {t(expanded ? 'scratchpad.collapseCanvas' : 'scratchpad.expandCanvas')}
+                </SheetButton>
             </div>
             {page === 'current' ? (
                 <>
+                    {viewing && isLocalPlaybackSong(viewing) && <SheetButton onClick={() => collect([viewing])}>{t('scratchpad.collect')}</SheetButton>}
                     {selected && !active && <SheetButton onClick={() => open('current')}>{t('scratchpad.now')}</SheetButton>}
                     {viewing && isLocalPlaybackSong(viewing)
                         ? <PortableSongNote key={getPlaybackSongKey(viewing)} song={viewing} active={active} onSeek={onSeek} onPlay={() => play(viewing)} />
@@ -110,8 +127,16 @@ export default function PortableScratchpad({ currentSong, playQueue, onPlaySong,
                     <input type="search" aria-label={t('scratchpad.search')} placeholder={t('scratchpad.search')} value={filter}
                         onChange={event => { setFilter(event.target.value); setLimit(50); }}
                         className="mb-2 min-h-11 w-full rounded-full bg-[var(--st-fill)] px-4 text-base select-text" />
+                    {page === 'collected' && <CollectedSongs {...library} play={play} playGroup={onPlaySong}
+                        filtered={Boolean(term)} matches={song => matches(song, term)} />}
+                    {page === 'queue' && !picked.length && queue.length > 0 && (
+                        <SheetButton onClick={() => collect(queue.map(item => item.song))}>{t('scratchpad.collectScope')}</SheetButton>
+                    )}
                     {page === 'queue' && picked.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 pb-2">
+                            <SheetButton onClick={() => collect(queue.filter(item => picked.includes(item.index)).map(item => item.song))}>
+                                {t('scratchpad.collect')}
+                            </SheetButton>
                             <SheetButton onClick={() => move(0)}>{t('scratchpad.first')}</SheetButton>
                             <SheetButton onClick={() => move(playQueue.length)}>{t('scratchpad.last')}</SheetButton>
                             <SheetButton onClick={() => setPicked([])}>{t('ui.cancel')}</SheetButton>
@@ -141,7 +166,7 @@ export default function PortableScratchpad({ currentSong, playQueue, onPlaySong,
                     {page === 'notes' && results.slice(0, limit).map(note => row(note.song, note.key, [
                         ...note.tags.map(key => '#' + (notes.tags.find(tag => tag.key === key)?.name ?? key)), note.latestComment?.text,
                     ].join(' ')))}
-                    {count === 0 && <p className="py-4 text-center text-sm text-[var(--st-t2)]">{t('scratchpad.empty')}</p>}
+                    {page !== 'collected' && count === 0 && <p className="py-4 text-center text-sm text-[var(--st-t2)]">{t('scratchpad.empty')}</p>}
                     {count > limit && <SheetButton onClick={() => setLimit(limit + 50)}>{t('scratchpad.more')}</SheetButton>}
                     {page === 'notes' && <PortableNotesTransfer />}
                 </>

@@ -49,7 +49,12 @@ export const isStagePlaybackSong = (song: SongResult | null | undefined): boolea
 export const getPlaybackSourceRef = (song: SongResult): PlaybackSourceRef => {
     if (song.sourceRef) return song.sourceRef;
     if (isStagePlaybackSong(song)) return { kind: 'stage', mediaId: String(song.id) };
-    if (isLocalPlaybackSong(song)) return { kind: 'local', mediaId: song.localRef.songId };
+    if (isLocalPlaybackSong(song)) {
+        // Older snapshots may have only isLocal and a display id. Give the pending request
+        // its own key until the library identifies the recording.
+        const legacy = (song as SongResult & { localData?: { id?: string } }).localData;
+        return { kind: 'local', mediaId: song.localRef?.songId || legacy?.id || String(song.id) };
+    }
     if (isNavidromePlaybackSong(song)) {
         const carrier = resolveNavidromePlaybackCarrier(song);
         return { kind: 'navidrome', mediaId: String(carrier?.navidromeData.id || song.id) };

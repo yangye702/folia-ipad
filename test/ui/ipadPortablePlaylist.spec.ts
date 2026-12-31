@@ -71,7 +71,8 @@ test('Folia playlist preview, cancel, merge, export and local notes work by touc
     expect(exported.playlist.entries.map((entry: { local: { fileName: string } }) => entry.local.fileName)).toEqual(['one.mp3', 'two.mp3']);
 
     await expect(dialog).toBeHidden();
-    await button('Play All').tap();
+    await expect(button('Play All')).toBeVisible();
+    await button('Shuffle play').tap();
     await page.getByTestId('panel-toggle').locator('button').last().tap();
     await button('Playlist').tap();
     await button('Scratchpad').tap();
@@ -94,4 +95,28 @@ test('Folia playlist preview, cancel, merge, export and local notes work by touc
     });
     await button('Merge notes').tap();
     await expect(dialog.getByRole('status')).toContainText('Skipped 1 duplicates');
+    await dialog.getByRole('button', { name: 'Queue', exact: true }).tap();
+    const tracks = dialog.getByRole('checkbox');
+    await expect(tracks).toHaveCount(2);
+    const labels = () => tracks.evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
+    const initial = await labels();
+    expect(new Set(initial).size).toBe(2);
+    await tracks.last().tap();
+    await button('Move to start').tap();
+    await expect.poll(labels).toEqual([initial[1], initial[0]]);
+    await expect(tracks.first()).not.toBeChecked();
+    await dialog.getByRole('button', { name: 'Add all to scratchpad', exact: true }).tap();
+    await expect(dialog.getByText('Local · 2', { exact: true })).toBeVisible();
+    await dialog.getByText('Add this group to a playlist…').tap();
+    await dialog.getByRole('textbox').fill('Later');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(dialog.getByRole('status')).toContainText('Saved to Later');
+    await page.reload();
+    await waitForAppMounted(page);
+    await page.keyboard.press('Control+j');
+    await expect(dialog.getByText('Local · 2', { exact: true })).toBeVisible();
+    await dialog.getByText('Add this group to a playlist…').tap();
+    await expect(dialog.getByRole('combobox').locator('option', { hasText: 'Later' })).toHaveCount(1);
+    await dialog.getByRole('button', { name: /Take out of the scratchpad/ }).first().tap();
+    await expect(dialog.getByText('Local · 1', { exact: true })).toBeVisible();
 });

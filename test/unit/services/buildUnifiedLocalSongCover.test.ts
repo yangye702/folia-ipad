@@ -96,3 +96,35 @@ describe('buildLocalQueue cover size', () => {
         expect(LIST_ROW_COVER_SIZE).toBeLessThan(QUEUE_COVER_SIZE);
     });
 });
+
+describe('local album artwork fallback', () => {
+    const asset = (letter: string) => 'sha256:' + letter.repeat(64);
+    const songs = [
+        localSong({ id: 'original', localCoverAssetId: asset('a') }),
+        localSong({ id: 'recent', localCoverAssetId: asset('b'), addedAt: 2 }),
+        localSong({ id: 'missing' }),
+        localSong({ id: 'unrelated' }),
+    ];
+    const catalog = {
+        entities: ['album', 'merged', 'other'].map(id => ({
+            id, kind: 'album' as const, displayName: 'Same name', normalizedAliases: [], aliases: [],
+            mergedInto: id === 'merged' ? 'album' : undefined, createdAt: 0, updatedAt: 0,
+        })),
+        assignments: songs.map((song, index) => ({
+            songId: song.id, artistEntityIds: [], albumEntityId: ['album', 'merged', 'album', 'other'][index],
+            albumOrigin: 'import' as const, artistOrigin: 'import' as const, updatedAt: 0,
+        })),
+        coverSongs: songs,
+    };
+    beforeEach(() => vi.stubGlobal('window', { electron: { hasLocalCoverAsset: vi.fn() } }));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('borrows the latest visible cover from the same album entity even for a partial queue', () => {
+        const [track, other, original] = buildLocalQueue([songs[2], songs[3], songs[0]], undefined, catalog, LIST_ROW_COVER_SIZE);
+        expect(track.album.coverUrl).toContain('b'.repeat(64));
+        expect(track.album.coverUrl).toContain('size=512');
+        expect(original.album.coverUrl).toContain('a'.repeat(64));
+        expect(other.album.coverUrl).toBeUndefined();
+        expect(songs[2].localCoverAssetId).toBeUndefined();
+    });
+});
