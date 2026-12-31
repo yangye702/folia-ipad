@@ -14,6 +14,25 @@ export const PAPER_SHADER_CONTEXT_ATTRIBUTES: WebGLContextAttributes = Object.fr
     depth: false,
 });
 
+let available: boolean | undefined;
+
+// Paper throws during mount when context creation is disabled. Probe once, release the tiny
+// buffer immediately and let the backdrop still use the cover colours without WebGL.
+export function supportsPaperShaders(): boolean {
+    if (typeof document === 'undefined') return false;
+    if (available !== undefined) return available;
+    try {
+        const probe = document.createElement('canvas');
+        probe.width = probe.height = 1;
+        const gl = probe.getContext('webgl2', PAPER_SHADER_CONTEXT_ATTRIBUTES);
+        available = Boolean(gl && !gl.isContextLost());
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+        available = false;
+    }
+    return available;
+}
+
 /**
  * A ref for a paper shader's host element that gives the WebGL context back once the shader
  * unmounts. paper-shaders' dispose() deletes its program and removes the canvas, but never

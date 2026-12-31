@@ -17,7 +17,7 @@ import {
     resolveHalftoneInversion,
 } from './nomandShaderAdjustments';
 import { useFirstFrameDrawn } from '../../styleTransition/firstFrame';
-import { createPaperShaderReleaseRef, PAPER_SHADER_CONTEXT_ATTRIBUTES } from '../../../../utils/paperShaderContext';
+import { createPaperShaderReleaseRef, PAPER_SHADER_CONTEXT_ATTRIBUTES, supportsPaperShaders } from '../../../../utils/paperShaderContext';
 
 // src/components/visualizer/backgrounds/nomand/NomandBackgroundLayer.tsx
 // Renders the selected Paper image shader with the current theme palette.
@@ -74,14 +74,17 @@ const NomandBackgroundLayer: React.FC<NomandBackgroundLayerProps> = ({
     const sourceUrl = resolveNomandSourceUrl(coverUrl, monetBackgroundImage, tuning);
     const shaderRef = useRef<PaperShaderElement | null>(null);
     const releasingShaderRef = useMemo(() => createPaperShaderReleaseRef(shaderRef), []);
-    useShaderDrawn(shaderRef, sourceUrl ? `${sourceUrl}:${tuning.effect}` : null);
+    const shaders = supportsPaperShaders();
+    useShaderDrawn(shaderRef, sourceUrl && shaders ? `${sourceUrl}:${tuning.effect}` : null);
 
-    if (!sourceUrl) {
+    if (!sourceUrl || !shaders) {
         return (
             <div
                 className="absolute inset-0 z-0"
                 style={{ backgroundColor: theme.backgroundColor }}
-            />
+            >
+                {sourceUrl && <img alt="" src={sourceUrl} className="size-full object-cover opacity-50" />}
+            </div>
         );
     }
 

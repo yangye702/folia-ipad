@@ -1,3 +1,4 @@
+import { supportsPaperShaders } from '../../../../utils/paperShaderContext';
 import React, { useLayoutEffect, useRef } from 'react';
 import { ShaderMount } from '@paper-design/shaders-react';
 import type { PaperShaderElement } from '@paper-design/shaders';
@@ -153,6 +154,7 @@ const PulsingBorderProgress: React.FC<PulsingBorderProgressProps> = ({
         progressHead: merged.head,
     });
 
+    if (!supportsPaperShaders()) return null;
     return (
         <ShaderMount
             ref={elementRef}
