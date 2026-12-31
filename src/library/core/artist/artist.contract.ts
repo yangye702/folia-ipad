@@ -130,6 +130,7 @@ export type LibraryArtistCapabilities = { readonly [Action in LibraryArtistActio
  */
 export type LibraryArtistSurfaceActionId =
     | 'play-top-songs'
+    | 'shuffle-top-songs'
     | 'enqueue-top-songs'
     | 'reload'
     | 'retry-albums'

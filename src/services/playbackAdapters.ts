@@ -2,12 +2,14 @@ import { AmllDbPlatform, LocalSong, LyricProviderSource, SongResult, UnifiedSong
 import { NavidromeSong } from '../types/navidrome';
 import type { LocalLibraryAssignment, LocalLibraryEntity } from '../types/localLibrary';
 import { buildLocalLibraryIndex, followEntityRedirect, type LocalLibraryIndex } from '../utils/localLibraryIndex';
+import { lookupAlbumArtwork } from './localAlbumCoverFallback';
 import { getLocalCoverAssetUrl } from './localCoverAssetUrl';
 import { buildLocalSourceRevision, buildNavidromeSourceRevision } from './playbackRecovery/sourceRevision';
 
 export type LocalLibraryDisplayCatalog = {
     entities: LocalLibraryEntity[];
     assignments: LocalLibraryAssignment[];
+    coverSongs?: readonly LocalSong[];
 };
 
 export type ResolvedLocalSongMetadata = {
@@ -79,12 +81,16 @@ const applyLocalLibraryAlbumDisplay = <T extends SongResult>(
     song: T,
     catalog?: LocalLibraryDisplayCatalog,
     preparedIndex?: LocalLibraryIndex,
+    coverSize = QUEUE_COVER_SIZE,
 ): T => {
     const songId = (song as UnifiedSong).localRef?.songId;
     if (!songId || !catalog) return song;
 
     const entity = resolveLocalSongMetadata(songId, catalog, preparedIndex).album;
     if (!entity) return song;
+    const borrowed = !song.album?.coverUrl && catalog.coverSongs
+        ? lookupAlbumArtwork(catalog.coverSongs, catalog, entity.entityId, coverSize)
+        : null;
 
     return {
         ...song,
@@ -92,6 +98,7 @@ const applyLocalLibraryAlbumDisplay = <T extends SongResult>(
             ...song.album,
             entityId: entity.entityId,
             name: entity.name,
+            ...(borrowed ? { coverUrl: borrowed } : {}),
         },
     };
 };
@@ -101,10 +108,12 @@ export const applyLocalLibraryEntityDisplay = <T extends SongResult>(
     song: T,
     catalog?: LocalLibraryDisplayCatalog,
     preparedIndex?: LocalLibraryIndex,
+    coverSize = QUEUE_COVER_SIZE,
 ): T => applyLocalLibraryAlbumDisplay(
     applyLocalLibraryArtistDisplay(song, catalog, preparedIndex),
     catalog,
     preparedIndex,
+    coverSize,
 );
 
 // Applies a resolved local cover URL to the canonical album field used by song cards.
@@ -203,6 +212,7 @@ export function buildLocalQueue(
     const catalogIndex = catalog
         ? buildLocalLibraryIndex(catalog.entities, catalog.assignments)
         : undefined;
+    const displayCatalog = catalog && !catalog.coverSongs ? { ...catalog, coverSongs: queue } : catalog;
     const convertedQueue = queue.map(song => {
         const localCoverUrl = getLocalCoverAssetUrl(song.localCoverAssetId, coverSize);
         return applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
@@ -212,7 +222,7 @@ export function buildLocalQueue(
                 ? song.onlineMetadata?.coverUrl || localCoverUrl
                 : localCoverUrl,
             preferOnlineMetadata: false,
-        }), catalog, catalogIndex);
+        }), displayCatalog, catalogIndex, coverSize);
     });
 
     if (!currentSong) {

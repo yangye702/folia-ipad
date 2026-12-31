@@ -4,7 +4,8 @@ import type { HomeSurfaceProps } from '../../components/app/home/homeSurfaceType
 import { translateHomeMessage } from '../core/home/homeSources';
 import { importFolder, resyncAllFolders, LOCAL_MUSIC_SCAN_PROGRESS_EVENT } from '../../services/localMusicService';
 import { getLocalLibraryAvailability } from '../../services/localLibraryAvailability';
-import { importLocalPlaylistFile } from '../../services/localPlaylistFileService';
+import { choosePlaylistTarget } from './LocalPlaylistFileDialog';
+import { previewLocalPlaylistFile, saveLocalPlaylistPreview } from '../../services/localPlaylistFileService';
 import { omni } from '../../services/onlineMusic/omni';
 import {
     createLocalGridViewCollection,
@@ -17,18 +18,21 @@ import {
 // 的做法）。core 的 libraryHomeActions 只说「导入文件夹、刷新曲库、播放私人 FM、打开这张卡」；调哪个服务、
 // 提示怎么翻译与显示（alert 仍是 window.alert，状态消息走 onStatusMessage），都在这里。surface 按调用现读。
 
-type HomePortSurface = Pick<HomeSurfaceProps, 'localSongs' | 'onRefreshLocalSongs' | 'onStatusMessage' | 'onPlaySong'>;
+type HomePortSurface = Pick<HomeSurfaceProps, 'localPlaylists' | 'localSongs' | 'onRefreshLocalSongs' | 'onStatusMessage' | 'onPlaySong'>;
 
 export const createLibraryHomePort = (getSurface: () => HomePortSurface): LibraryHomePort => ({
     localAvailability: () => getLocalLibraryAvailability(),
     importFolder: async () => (await importFolder()).length,
     resyncAllFolders: async () => (await resyncAllFolders())?.length ?? 0,
     importPlaylistFile: async (file) => {
-        const result = await importLocalPlaylistFile(file, getSurface().localSongs);
+        const preview = await previewLocalPlaylistFile(file, getSurface().localSongs);
+        const choice = await choosePlaylistTarget(preview, getSurface().localPlaylists);
+        if (!choice) return { cancelled: true, playlistName: null, matchedCount: 0, skippedCount: 0 };
+        const result = await saveLocalPlaylistPreview(preview, getSurface().localSongs, choice.kind === 'merge' ? choice.id : undefined);
         return {
             playlistName: result.playlist?.name ?? null,
             matchedCount: result.matchedSongIds.length,
-            skippedCount: result.unmatchedPaths.length + result.ambiguousPaths.length,
+            skippedCount: preview.skippedSources + result.unmatchedPaths.length + result.ambiguousPaths.length,
         };
     },
     refreshLocalSongs: () => getSurface().onRefreshLocalSongs(),

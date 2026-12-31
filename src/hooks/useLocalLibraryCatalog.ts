@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { LocalSong } from '../types';
 import type { LocalLibraryAssignment, LocalLibraryEntity } from '../types/localLibrary';
 import { ensureLocalLibraryInitialized } from '../services/localLibraryCatalogService';
 import { getLocalLibraryAssignments, getLocalLibraryEntities } from '../services/localLibraryEntityRepository';
@@ -10,12 +11,13 @@ export interface LocalLibraryCatalogSnapshot {
   entities: LocalLibraryEntity[];
   assignments: LocalLibraryAssignment[];
   ready: boolean;
+  coverSongs?: readonly LocalSong[];
   /** The catalog could not be read, and there is none from before: `ready` does not come by waiting. */
   failed: boolean;
   reload: () => Promise<void>;
 }
 
-export const useLocalLibraryCatalog = (refreshKey: unknown): LocalLibraryCatalogSnapshot => {
+export const useLocalLibraryCatalog = (refreshKey: readonly LocalSong[] | null): LocalLibraryCatalogSnapshot => {
   const [catalog, setCatalog] = useState<Omit<LocalLibraryCatalogSnapshot, 'reload'>>({
     entities: [],
     assignments: [],
@@ -51,5 +53,5 @@ export const useLocalLibraryCatalog = (refreshKey: unknown): LocalLibraryCatalog
     };
   }, [refreshKey, reload]);
 
-  return useMemo(() => ({ ...catalog, reload }), [catalog, reload]);
+  return useMemo(() => ({ ...catalog, reload, coverSongs: refreshKey ?? undefined }), [catalog, reload, refreshKey]);
 };

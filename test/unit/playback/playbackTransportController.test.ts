@@ -67,6 +67,16 @@ function mount({ contextResume, audioPlay, refreshSource = false }: {
     return { audio, recover, params, actions: () => actions };
 }
 describe('transport pause during pending resume', () => {
+    it('resumes WebKit audio processing after interruption on a playback command', async () => {
+        const host = mount();
+        const resume = vi.fn().mockResolvedValue(undefined);
+        host.params.audioContextRef.current = { state: 'interrupted', resume } as unknown as AudioContext;
+        expect(resume).not.toHaveBeenCalled();
+        await act(async () => { await host.actions().resumePlayback(); });
+        expect(resume).toHaveBeenCalledOnce();
+        expect(host.audio.play).toHaveBeenCalledOnce();
+    });
+
     it('does not start audio when a pause interrupts AudioContext.resume', async () => {
         const context = deferred();
         const host = mount({ contextResume: context.promise });

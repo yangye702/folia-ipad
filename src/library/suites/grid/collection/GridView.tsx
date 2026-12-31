@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, useMotionValue, animate, AnimatePresence, useDragControls, useIsPresent } from 'framer-motion';
-import { ChevronLeft, Crosshair, Disc, Download, Play, Plus, Loader2, Heart, ListPlus, Pencil, RefreshCw, Trash2, Star, Tags } from 'lucide-react';
+import { ChevronLeft, Crosshair, Disc, Download, Play, Plus, NotebookPen, Loader2, Heart, ListPlus, Pencil, RefreshCw, Trash2, Star, Tags, Shuffle } from 'lucide-react';
 import GridPanelToggleIndicator from '../shared/GridPanelToggleIndicator';
 import { useTranslation } from 'react-i18next';
 import { SongResult, type LocalSong, type StatusMessage, Theme, type UnifiedSong } from '../../../../types';
@@ -13,6 +13,7 @@ import { onlineFailureOf, type OnlineFailure } from '../../../../services/online
 import { onlineFailureMessage } from '../../../../services/onlineMusic/failure/onlineFailureTexts';
 import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
 import { GridLocateButton } from '../../../../components/app/playing-song-locator/GridLocateButton';
+import { collectToScratchpad, useScratchpadStore } from '../../../../stores/useScratchpadStore';
 import { usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { usePlayingSongLocatorStore } from '../../../../stores/usePlayingSongLocatorStore';
 import { answerLocateRequest, locatePlayingSongOnPage } from '../../../../components/app/playing-song-locator/playingSongLocator';
@@ -56,6 +57,7 @@ import {
 import PlaylistSelectionDialog from '../../../../components/shared/PlaylistSelectionDialog';
 import TextInputDialog from '../../../../components/shared/TextInputDialog';
 import ConfirmDialog from '../../../../components/shared/ConfirmDialog';
+import { getSongListSearchText } from '../../../../components/command-palette/queueSearchIndex';
 import { SidePanelList, TrackListItem } from '../../../../components/shared/SidePanelList';
 import { GridListSearchButton } from '../../../../components/shared/GridListSearchButton';
 import { LocalTrackSortDirectionButton, LocalTrackSortMenu } from '../../../../components/shared/LocalTrackSortMenu';
@@ -107,6 +109,8 @@ interface GridViewProps {
     // Optional self-contained collection props
     collection?: any;
     onPlayAll?: (songs: SongResult[]) => void;
+    /** 随机播放当前范围（声明了 shuffle-scope 才给）：给了，信息面板的「播放全部」切成两半，右边一格是它。 */
+    onShufflePlayAll?: (songs: SongResult[]) => void;
     onAddAllToQueue?: (songs: SongResult[], options?: { suppressToast?: boolean }) => number | void;
     onSelectAlbum?: (albumId: number | string, album?: any, track?: SongResult) => void;
     onSelectArtist?: (artistId: number | string, artist?: any, track?: SongResult) => void;
@@ -261,6 +265,7 @@ export const GridView: React.FC<GridViewProps> = ({
     isDaylight,
     collection,
     onPlayAll,
+    onShufflePlayAll,
     onAddAllToQueue,
     onSelectAlbum,
     onSelectArtist,
@@ -1218,6 +1223,9 @@ export const GridView: React.FC<GridViewProps> = ({
                                     if (isDraggingRef.current) return;
                                     centerOnIndex(idx, true);
                                 }}
+                                onCollect={mode === 'tracks' && item.rawTrack
+                                    ? () => collectToScratchpad([item.rawTrack!])
+                                    : undefined}
                                 onAddQueue={() => {
                                     if (mode === 'tracks' && onAddTrackToQueue && item.rawTrack) {
                                         onAddTrackToQueue(item.rawTrack);
@@ -1491,7 +1499,7 @@ export const GridView: React.FC<GridViewProps> = ({
     // the background; a read that failed (the first page, a page of the background fill, or a
     // Navidrome read) brings nothing more and leaves the list short of what it did not reach. The
     // snapshot says both in one update with the tracks they speak of.
-    const hasReadFailed = Boolean(loadError || backgroundLoadError);
+    const hasReadFailed = Boolean(loadError || backgroundLoadError) && resourceSnapshot?.tracksComplete !== true;
     const cardsStillArriving = isLoading || loading || backgroundLoading;
     const pageKey = navigationKey ?? collectionKey(collection);
     const isLocateAsked = locateRequest !== null && mode === 'tracks' && locateRequest.collectionKey === pageKey;
@@ -1564,6 +1572,7 @@ export const GridView: React.FC<GridViewProps> = ({
         setSortDirection: handleLocalTrackSortDirectionChange,
         canReloadOnlineCollection: canReloadOnlineCollection && !loading,
         playFiltered: () => onPlayAll?.(contextActionTracks),
+        shufflePlayFiltered: onShufflePlayAll ? () => onShufflePlayAll(contextActionTracks) : undefined,
         enqueueFiltered: () => onAddAllToQueue?.(contextActionTracks),
         reloadOnlineCollection,
         mutationSnapshot,
@@ -1996,21 +2005,44 @@ export const GridView: React.FC<GridViewProps> = ({
                                 className="space-y-2 mt-4 pt-4 border-t shrink-0"
                                 style={{ borderTopColor: 'color-mix(in srgb, var(--text-primary) 12%, transparent)' }}
                             >
-                                <button
-                                    onClick={() => {
-                                        if (onPlayAll && contextActionTracks.length > 0) {
-                                            onPlayAll(contextActionTracks);
-                                        }
-                                    }}
-                                    disabled={contextActionTracks.length === 0}
-                                    className="w-full py-3 rounded-full font-bold text-xs transition-transform hover:scale-102 active:scale-98 flex items-center justify-center gap-1.5 shadow-md disabled:opacity-40 disabled:hover:scale-100 cursor-pointer"
+                                {/* 「播放全部」：声明了随机播放时切成两半，右边一格随机播放（当前范围打乱后成为队列）。 */}
+                                <div
+                                    role={onShufflePlayAll ? 'group' : undefined}
+                                    aria-label={onShufflePlayAll ? t('playlist.playAll') : undefined}
+                                    className={`w-full flex rounded-full shadow-md transition-transform overflow-hidden${contextActionTracks.length > 0 ? ' hover:scale-102 active:scale-98' : ' opacity-40'}`}
                                     style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-color)' }}
                                 >
-                                    <Play size={14} fill="currentColor" />
-                                    {hasSearchQuery
-                                        ? t('playlist.playFilteredTracks', { count: contextActionTracks.length })
-                                        : t('playlist.playAll')}
-                                </button>
+                                    <button
+                                        onClick={() => {
+                                            if (onPlayAll && contextActionTracks.length > 0) {
+                                                onPlayAll(contextActionTracks);
+                                            }
+                                        }}
+                                        disabled={contextActionTracks.length === 0}
+                                        data-grid-action="play-scope"
+                                        className="flex-1 min-w-0 py-3 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-default"
+                                    >
+                                        <Play size={14} fill="currentColor" />
+                                        {hasSearchQuery
+                                            ? t('playlist.playFilteredTracks', { count: contextActionTracks.length })
+                                            : t('playlist.playAll')}
+                                    </button>
+                                    {onShufflePlayAll && (
+                                        <button
+                                            onClick={() => {
+                                                if (contextActionTracks.length > 0) onShufflePlayAll(contextActionTracks);
+                                            }}
+                                            disabled={contextActionTracks.length === 0}
+                                            data-grid-action="shuffle-scope"
+                                            aria-label={t('playlist.shufflePlay')}
+                                            title={t('playlist.shufflePlay')}
+                                            className="shrink-0 px-4 flex items-center justify-center border-l cursor-pointer disabled:cursor-default"
+                                            style={{ borderLeftColor: 'color-mix(in srgb, var(--bg-color) 30%, transparent)' }}
+                                        >
+                                            <Shuffle size={14} />
+                                        </button>
+                                    )}
+                                </div>
                                 <button
                                     onClick={() => {
                                         if (onAddAllToQueue && contextActionTracks.length > 0) {
@@ -2025,6 +2057,22 @@ export const GridView: React.FC<GridViewProps> = ({
                                         ? t('playlist.addFilteredTracksToQueue', { count: contextActionTracks.length })
                                         : t('navidrome.addToQueue')}
                                 </button>
+                                <div className="flex gap-1.5">
+                                    <button type="button" disabled={!contextActionTracks.length}
+                                        className="flex min-h-11 flex-1 items-center justify-center rounded-full bg-current/5 px-2 text-xs font-semibold disabled:opacity-40"
+                                        onClick={() => collectToScratchpad(contextActionTracks, { label: title })}>
+                                        {t('scratchpad.collectScope')}
+                                    </button>
+                                    <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full bg-current/5"
+                                        aria-label={t('scratchpad.open')} title={t('scratchpad.open')}
+                                        onClick={() => {
+                                            const pad = useScratchpadStore.getState();
+                                            pad.setTab('notes');
+                                            pad.setOpen(true);
+                                        }}>
+                                        <NotebookPen size={17} aria-hidden />
+                                    </button>
+                                </div>
                                 {canAddNavidromeToPlaylist && (
                                     <button
                                         onClick={() => setIsPlaylistPickerOpen(true)}
@@ -2195,6 +2243,7 @@ export const GridView: React.FC<GridViewProps> = ({
                     onClose={() => setShowSidePanel(false)}
                     title={collectionName || title}
                     items={displayTracks}
+                    getSearchText={getSongListSearchText}
                     itemHeight={60}
                     isDaylight={isDaylight}
                     focusedIndex={listFocusedIndex}

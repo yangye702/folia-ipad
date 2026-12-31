@@ -49,6 +49,8 @@ export type CoreSurfaceParams = {
     sortDirection: LocalSongFolderSortDirection;
 
     playFiltered: () => void;
+    /** 随机播放当前范围；没有时（suite 没做这个入口）不发布 shuffle-play-filtered。 */
+    shufflePlayFiltered?: () => void;
     enqueueFiltered: () => void;
     setSortField: (field: LocalSongFolderSortField) => void;
     setSortDirection: (direction: LocalSongFolderSortDirection) => void;
@@ -97,6 +99,8 @@ export type CoreSurfaceInputs = {
     /** 重新拉取此刻可用（useCollectionActions 的 capabilities.reload.enabled）。 */
     canReloadOnlineCollection: boolean;
     playFiltered: () => void;
+    /** 随机播放当前范围（useCollectionActions 的 shuffleScope）；suite 没有这个入口时不给。 */
+    shufflePlayFiltered?: () => void;
     enqueueFiltered: () => void;
     reloadOnlineCollection: () => void;
 
@@ -156,6 +160,7 @@ export const buildCoreSurfaceParams = (
         sortDirection: inputs.sortDirection,
 
         playFiltered: inputs.playFiltered,
+        shufflePlayFiltered: inputs.shufflePlayFiltered,
         enqueueFiltered: inputs.enqueueFiltered,
         setSortField: inputs.setSortField,
         setSortDirection: inputs.setSortDirection,
@@ -176,6 +181,7 @@ export const buildCoreSurfaceParams = (
  */
 export const GRID_SURFACE_ACTION_SOURCES: Readonly<Record<GridSurfaceActionId, { action: LibraryActionId } | { extra: string }>> = {
     'play-filtered': { action: 'play-scope' },
+    'shuffle-play-filtered': { action: 'shuffle-scope' },
     'enqueue-filtered': { action: 'enqueue-scope' },
     'sort-file-name': { action: 'sort' },
     'sort-modified-date': { action: 'sort' },
@@ -212,6 +218,7 @@ export const buildGridSurfaceState = (params: GridSurfaceParams): GridSurfaceSta
     const availableActions: GridSurfaceActionId[] = [];
     if (hasTracks) {
         availableActions.push('play-filtered', 'enqueue-filtered');
+        if (params.shufflePlayFiltered) availableActions.push('shuffle-play-filtered');
     }
     if (params.supportsLocalTrackSorting) {
         availableActions.push('sort-file-name', 'sort-modified-date', 'sort-album-track', 'sort-toggle-direction');
@@ -282,6 +289,7 @@ export const runGridSurfaceAction = (action: GridSurfaceActionId, params: GridSu
 
     switch (action) {
         case 'play-filtered': return params.playFiltered();
+        case 'shuffle-play-filtered': return params.shufflePlayFiltered?.();
         case 'enqueue-filtered': return params.enqueueFiltered();
         case 'sort-toggle-direction': return params.setSortDirection(params.sortDirection === 'asc' ? 'desc' : 'asc');
         case 'toggle-info-panel': return params.toggleInfoPanel();

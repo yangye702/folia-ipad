@@ -212,7 +212,7 @@ export const BravaisHomeLocal: React.FC<BravaisHomeSourceCommonProps & {
             <input
                 ref={playlistFileInputRef}
                 type="file"
-                accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl"
+                accept=".m3u,.m3u8,.json,application/json,audio/x-mpegurl,application/vnd.apple.mpegurl"
                 hidden
                 data-bravais-playlist-file
                 onChange={(event) => {

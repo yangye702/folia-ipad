@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SongResult } from '../../../src/types';
+import { matchingRows } from '../../../src/components/shared/SongListSearch';
+import { getSongListSearchText } from '../../../src/components/command-palette/queueSearchIndex';
 import { buildQueueSearchIndex, evaluateQueueSearch } from '../../../src/components/command-palette/queueSearch';
 
 // test/unit/command-palette/queueSearch.test.ts
@@ -62,5 +64,27 @@ describe('queue search evaluation', () => {
         // so building them again here would show each flag twice.
         const draft = evaluateQueueSearch(buildQueueSearchIndex(queue), current, '--');
         expect(draft.suggestions).toEqual([]);
+    });
+});
+
+describe('plain list search', () => {
+    const recording = { ...sameArtist, name: '同一首歌', aliases: ['雨天'], translatedNames: ['Rainy day'] };
+    const otherTake = { ...recording, id: 301, album: { id: 302, name: 'Live' } };
+    const tracks = [other, recording, current, otherTake, recording];
+    const texts = tracks.map(track => getSongListSearchText(track));
+
+    it('matches any order of title, artist, album and alternate names with original row numbers', () => {
+        expect(matchingRows(texts, '  ALPHA    同一首歌 ')).toEqual([1, 3, 4]);
+        expect(matchingRows(texts, 'live 雨天')).toEqual([3]);
+        expect(matchingRows(texts, 'day  other')).toEqual([1, 4]);
+        expect(matchingRows(texts, '3')).toEqual([]);
+        expect(matchingRows(texts, '---remove')).toEqual([]);
+        expect(matchingRows(texts, '   ')).toEqual([0, 1, 2, 3, 4]);
+    });
+
+    it('preserves the identity of matching duplicates for an action after filtering', () => {
+        const [row] = matchingRows(texts, '同一首歌 Live');
+        expect(tracks[row]).toBe(otherTake);
+        expect(tracks.filter((_, index) => index !== row)).toEqual([other, recording, current, recording]);
     });
 });

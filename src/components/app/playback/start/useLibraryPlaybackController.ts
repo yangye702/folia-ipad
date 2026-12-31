@@ -1,3 +1,4 @@
+import { localAudioFailureKey } from '../../../../services/localFilesImport';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { MotionValue } from 'framer-motion';
@@ -267,11 +268,12 @@ export function useLibraryPlaybackController({
             loadLocalPlaylists(),
         ]);
         setLocalSongs(songs);
+        const displayCatalog = { ...catalog, coverSongs: songs };
         const songsById = new Map(songs.map(song => [song.id, song]));
         const rebuild = (snapshot: SongResult): SongResult | null => {
             if (!isLocalPlaybackSong(snapshot)) return snapshot;
             const localSong = songsById.get(snapshot.localRef.songId);
-            return localSong ? buildLocalQueue([localSong], undefined, catalog)[0] || null : null;
+            return localSong ? buildLocalQueue([localSong], undefined, displayCatalog)[0] || null : null;
         };
         const playingBefore = usePlaybackStore.getState().currentSong;
         if (playingBefore && !rebuild(playingBefore)) {
@@ -467,14 +469,19 @@ export function useLibraryPlaybackController({
             && (!localSong.matchedLyrics && !localSong.matchedIsPureMusic
                 || shouldRefreshLocalSongLyricsFromMetadata(localSong))
         );
-        const needsCoverMatch = !hasLocalSongCover(localSong) && !localSong.onlineMetadata?.coverUrl;
+        const { completeLocalSongCover, needsLocalSongCoverMatch } = await import('../../../../services/localSongCoverMatchService');
+        const needsCoverMatch = await needsLocalSongCoverMatch(localSong);
 
         // 标记为纯音乐的歌 matchLyrics 整个不做（封面也是），这里就别提示「正在匹配歌词和封面」。
         if (!localSong.markedPureMusic && (needsLyricsMatch || needsCoverMatch) && shouldRunLocalSongAutomaticMatch(localSong)) {
             setStatusMsg({ type: 'info', text: t('status.matchingLyricsAndCover') || '' });
             try {
                 const { matchLyrics } = await import('../../../../services/localMusicService');
-                await matchLyrics(localSong);
+                if (needsLyricsMatch) await matchLyrics(localSong);
+                if (needsCoverMatch) {
+                    const latest = await getLocalSong(localSong.id);
+                    if (latest) await completeLocalSongCover(latest);
+                }
             } catch (error) {
                 console.warn('Auto-match failed:', error);
             }
@@ -502,7 +509,7 @@ export function useLibraryPlaybackController({
             useLyricSettingsStore.getState().localLyricsPriority,
         );
 
-        const catalog = await getLocalLibraryCatalogSnapshot();
+        const catalog = { ...await getLocalLibraryCatalogSnapshot(), coverSongs: localSongs };
         const unifiedSong = applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
             localSong: localData,
             matchedSong,
@@ -510,8 +517,8 @@ export function useLibraryPlaybackController({
             preferOnlineMetadata: false,
         }), catalog);
 
-        return { lyrics: resolvedLyrics.lyrics, lyricsSource: resolvedLyrics.source, coverUrl, unifiedSong, catalog };
-    }, []);
+        return { lyrics: resolvedLyrics.lyrics, lyricsSource: resolvedLyrics.source, coverUrl: coverUrl || unifiedSong.album?.coverUrl || null, unifiedSong, catalog };
+    }, [localSongs]);
 
     const loadCurrentSongLyricPreview = useCallback(async (): Promise<LyricData | null> => {
         if (!currentSong) {
@@ -591,11 +598,16 @@ export function useLibraryPlaybackController({
             && (!localSong.matchedLyrics && !localSong.matchedIsPureMusic
                 || shouldRefreshLocalSongLyricsFromMetadata(localSong))
         );
-        const needsCoverMatch = !hasLocalSongCover(localSong) && !localSong.onlineMetadata?.coverUrl;
+        const { completeLocalSongCover, needsLocalSongCoverMatch } = await import('../../../../services/localSongCoverMatchService');
+        const needsCoverMatch = await needsLocalSongCoverMatch(localSong);
         if (!localSong.markedPureMusic && (needsLyricsMatch || needsCoverMatch) && shouldRunLocalSongAutomaticMatch(localSong)) {
             try {
                 const { matchLyrics } = await import('../../../../services/localMusicService');
-                await matchLyrics(localSong);
+                if (needsLyricsMatch) await matchLyrics(localSong);
+                if (needsCoverMatch) {
+                    const latest = await getLocalSong(localSong.id);
+                    if (latest) await completeLocalSongCover(latest);
+                }
             } catch (error) {
                 console.warn('[LocalPrewarm] Failed to prewarm local song metadata:', error);
             }
@@ -646,7 +658,7 @@ export function useLibraryPlaybackController({
             // Another song was asked for while the file was read: this failure is not the listener's
             // any more, and is neither said nor told.
             if (stillWanted()) {
-                setStatusMsg({ type: 'error', text: t('status.localFileAccessError') || '' });
+                setStatusMsg({ type: 'error', text: t(localAudioFailureKey(localSong, 'status.localFileAccessError')) || '' });
                 notifyPlaybackFailed({ song: toReportedLocalSong(localSong), reason: null, phase: 'play', willAutoSkip: false });
             }
             return;
@@ -1052,10 +1064,10 @@ export function useLibraryPlaybackController({
     }, [setStatusMsg, t]);
 
     const handleUpdateLocalLyrics = useCallback(async (content: string, isTranslation: boolean, fileName?: string) => {
-        if (!isLocalPlaybackSong(currentSong)) return;
+        if (!isLocalPlaybackSong(currentSong)) return false;
 
         const localData = await resolveLatestLocalSongRecord(currentSong);
-        if (!localData) return;
+        if (!localData) return false;
 
         const updatedLocalSong = applyUploadedLocalLyrics(localData, { content, isTranslation, fileName });
 
@@ -1067,9 +1079,11 @@ export function useLibraryPlaybackController({
                 void onPlayLocalSong(updatedLocalSong, localSongs, { unifiedQueue: playQueue });
             }
             setStatusMsg({ type: 'success', text: isTranslation ? 'Translation lyrics updated' : 'Lyrics updated' });
+            return true;
         } catch (error) {
             console.error('Failed to save local lyrics', error);
             setStatusMsg({ type: 'error', text: 'Failed to save lyrics' });
+            return false;
         }
     }, [currentSong, loadLocalSongs, localSongs, onPlayLocalSong, playQueue, resolveLatestLocalSongRecord, setStatusMsg]);
 

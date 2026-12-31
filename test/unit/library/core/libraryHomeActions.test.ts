@@ -78,6 +78,19 @@ describe('createLibraryHomeActions — local imports', () => {
         error.mockRestore();
     });
 
+    it.each([
+        ['QuotaExceededError', 'localMusic.importStorageFull'],
+        ['NotReadableError', 'localMusic.importReadFailed'],
+    ])('explains %s instead of reporting unsupported import', async (name, key) => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { port, notices } = createPort({ importFolder: vi.fn(async () => { throw new DOMException('Copy failed', name); }) });
+        const actions = createLibraryHomeActions(port);
+        expect(await actions.importFolder()).toEqual({ ok: false, reason: 'failed' });
+        expect(notices).toEqual([{ kind: 'alert', message: { key } }]);
+        expect(port.refreshLocalSongs).not.toHaveBeenCalled();
+        error.mockRestore();
+    });
+
     it('import and refresh share one busy flag; the flag shows in the snapshot', async () => {
         const pending = deferred<number>();
         const { port } = createPort({ importFolder: vi.fn(() => pending.promise) });

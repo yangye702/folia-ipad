@@ -163,6 +163,12 @@ const HelpPage: React.FC<HelpPageProps> = ({ onOpenReleaseNotes, onOpenAiHelp, o
                     <Row sub notice={t(BUILD_KIND === 'unofficial' ? 'options.unofficialBuildNotice' : 'options.selfHostedBuildNotice')} />
                 )}
                 <FoundUpdateRow sub />
+                <Row label={t('help.ipadSource')}>
+                    <Button variant="quiet" onClick={() => openOutsideLink('https://github.com/yangye702/folia-ipad/tree/feat/ipad-lyrics-visual-touch-v1')}>
+                        folia-ipad · AGPL-3.0
+                        <ExternalLink size={12} />
+                    </Button>
+                </Row>
                 <Row
                     label={(
                         // The settings window counts the clicks and shows the cat at the seventh.

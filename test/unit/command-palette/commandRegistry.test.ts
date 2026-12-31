@@ -139,6 +139,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleTranscodeFallback: vi.fn(),
             togglePlaybackFade: vi.fn(),
             toggleAutoSkipUnplayable: vi.fn(),
+            toggleShuffleRoundNoRepeat: vi.fn(),
             toggleAlwaysShowMainWindowTitlebar: vi.fn(),
             toggleHideFullscreenButton: vi.fn(),
             toggleNativeMacFullscreenButton: vi.fn(),
@@ -188,6 +189,10 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             setVisualizerBackgroundMode: vi.fn(),
             setMonetBackgroundTuning: vi.fn(),
             setLatentBackgroundTuning: vi.fn(),
+            setNomandBackgroundTuning: vi.fn(),
+            cycleNebbiaBehind: vi.fn(() => 'night' as const),
+            toggleNebbiaDirectWrite: vi.fn(),
+            cycleNebbiaGlass: vi.fn(() => 'rain' as const),
             toggleVideoLayer: vi.fn(),
             pickVideoLayerFile: vi.fn(async () => null),
             usesWordSegmentation: true,
@@ -795,6 +800,29 @@ describe('command palette registry', () => {
         expect(matchLatentFluid.command.id).toBe('background-latent-mesh');
         matchLatentFluid.command.execute('', context);
         expect(context.visualizer.setLatentBackgroundTuning).toHaveBeenCalledWith({ displayMode: 'mesh' });
+
+        const [matchAscii] = getCommandPaletteMatches('字符画');
+        expect(matchAscii.command.id).toBe('background-nomand-ascii');
+        void matchAscii.command.execute('', context);
+        expect(context.visualizer.setVisualizerBackgroundMode).toHaveBeenLastCalledWith('nomand');
+        expect(context.visualizer.setNomandBackgroundTuning).toHaveBeenCalledWith({ effect: 'ascii' });
+    });
+
+    it('only offers the camera and window controls for their own scene', () => {
+        const machi = createContext({ scope: { view: 'player' }, visualizer: { visualizerMode: 'machi' } });
+        const nebbia = createContext({ visualizer: { visualizerMode: 'nebbia' } });
+        const camera = COMMAND_PALETTE_COMMANDS.find(command => command.id === 'visualizer-machi-camera-bar')!;
+        expect(camera.isAvailable?.(machi)).toBe(true);
+        expect(camera.isAvailable?.(nebbia)).toBe(false);
+        for (const name of ['behind-cycle', 'glass-cycle', 'direct-write']) {
+            const action = COMMAND_PALETTE_COMMANDS.find(command => command.id === 'visualizer-nebbia-' + name)!;
+            expect(action.isAvailable?.(nebbia)).toBe(true);
+            expect(action.isAvailable?.(machi)).toBe(false);
+            void action.execute('', nebbia);
+        }
+        expect(nebbia.visualizer.toggleNebbiaDirectWrite).toHaveBeenCalledOnce();
+        expect(nebbia.visualizer.cycleNebbiaGlass).toHaveBeenCalledOnce();
+        expect(nebbia.visualizer.cycleNebbiaBehind).toHaveBeenCalledOnce();
     });
 
     it('matches and executes the Diorama visualizer command', () => {
@@ -837,6 +865,24 @@ describe('command palette registry', () => {
             await match.command.execute('', context);
             expect(setLyricApiEnabled).toHaveBeenCalledWith(true);
             expect(context.shared.setStatusMsg).toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('only offers the web sleep toggle where screen wake locks are supported', async () => {
+        vi.stubGlobal('window', {});
+        vi.stubGlobal('navigator', {});
+        try {
+            const context = createContext();
+            const find = () => getAvailableCommandPaletteCommands(context)
+                .find(command => command.id === 'desktop-toggle-prevent-display-sleep');
+            expect(find()).toBeUndefined();
+            vi.stubGlobal('navigator', { wakeLock: { request: vi.fn() } });
+            const command = find();
+            expect(command).toBeDefined();
+            await command!.execute('', context);
+            expect(context.settings.togglePreventDisplaySleepDuringPlayback).toHaveBeenCalledOnce();
         } finally {
             vi.unstubAllGlobals();
         }

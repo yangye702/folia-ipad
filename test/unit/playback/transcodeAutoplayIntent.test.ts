@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SongResult } from '../../../src/types';
 
 // test/unit/playback/transcodeAutoplayIntent.test.ts
 // 仓库的 vitest 跑在 node 环境，没有 jsdom，也没有 testing-library：按 usePersonalFmModeController
@@ -35,13 +36,16 @@ vi.mock('react', () => ({
 
 const playbackState = vi.hoisted(() => ({
     audioSrc: null as string | null,
-    currentSong: null,
+    currentSong: null as (SongResult & { isLocal?: boolean }) | null,
     replayGainMode: 'off',
 }));
 const setPlayerStateMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../src/stores/usePlaybackStore', () => ({
     usePlaybackStore: (selector: (state: typeof playbackState) => unknown) => selector(playbackState),
     setPlayerState: setPlayerStateMock,
+}));
+vi.mock('../../../src/stores/useAutomixSettingsStore', () => ({
+    useAutomixSettingsStore: (selector: (state: { automixEnabled: boolean }) => unknown) => selector({ automixEnabled: false }),
 }));
 vi.mock('../../../src/stores/useAudioSettingsStore', () => ({
     useAudioSettingsStore: (selector: (state: Record<string, unknown>) => unknown) => selector({
@@ -57,7 +61,10 @@ vi.mock('../../../src/stores/useAppViewStore', () => ({
 }));
 vi.mock('../../../src/stores/useStatusMessageStore', () => ({ setStatusMessage: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('../../../src/utils/appPlaybackGuards', () => ({ resolveNavidromePlaybackCarrier: () => null }));
+vi.mock('../../../src/utils/appPlaybackGuards', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/utils/appPlaybackGuards')>(),
+    resolveNavidromePlaybackCarrier: () => null,
+}));
 vi.mock('../../../src/utils/replayGain', () => ({ calculateReplayGain: () => ({ linearGain: 1 }) }));
 vi.mock('../../../src/services/audioEqualizerGraph', () => ({ applyAudioEqualizerSettings: vi.fn() }));
 vi.mock('../../../src/services/playbackGraph', () => ({ buildPlaybackGraph: vi.fn() }));
@@ -78,13 +85,13 @@ const createDeck = (error: { code: number } | null) => ({
     load: vi.fn(),
 });
 
-const renderBridge = (deck: ReturnType<typeof createDeck>, shouldAutoPlayRef: { current: boolean }) => {
+const renderBridge = (deck: ReturnType<typeof createDeck>, shouldAutoPlayRef: { current: boolean }, isLyricsLoading = false) => {
     playbackState.audioSrc = FAILED_SRC;
     reactHooks.startRender();
     usePlaybackAudioBridge({
         audioRef: { current: deck as unknown as HTMLAudioElement },
         localSongs: [],
-        isLyricsLoading: false,
+        isLyricsLoading,
         shouldAutoPlayRef,
         audioContextRef: { current: null },
         analyserRef: { current: null },
@@ -101,11 +108,25 @@ const renderBridge = (deck: ReturnType<typeof createDeck>, shouldAutoPlayRef: { 
 };
 
 describe('autoplay intent while a failed source is being transcoded', () => {
+    afterEach(() => { vi.unstubAllGlobals(); });
     beforeEach(() => {
+        playbackState.currentSong = null;
         reactHooks.refs.length = 0;
         setPlayerStateMock.mockClear();
         // node 环境下没有可写的 localStorage，被测 hook 会往里写 replaygain 模式。
         globalThis.localStorage = { setItem: () => {}, getItem: () => null } as never;
+    });
+
+    it.each([true, false])('only starts ready local iPad audio while optional metadata loads (local=%s)', local => {
+        vi.stubGlobal('navigator', { platform: 'MacIntel', maxTouchPoints: 5, userAgent: 'Macintosh AppleWebKit/605.1.15' });
+        playbackState.currentSong = {
+            id: 1, name: 'Track', isLocal: local, artists: [], album: { id: 0, name: '' }, durationMs: 5000,
+        };
+        const deck = createDeck(null);
+        const shouldAutoPlayRef = { current: true };
+        renderBridge(deck, shouldAutoPlayRef, true);
+        expect(deck.play).toHaveBeenCalledTimes(local ? 1 : 0);
+        expect(shouldAutoPlayRef.current).toBe(!local);
     });
 
     it('keeps the intent instead of spending it on a deck that already errored', () => {

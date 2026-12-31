@@ -1,3 +1,4 @@
+import { EditLyricsButton } from '../fiaEditor/EditLyricsButton';
 import React from 'react';
 import { RotateCcw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -30,6 +31,7 @@ type SourceTabProps<K extends string> = {
     onClearLyrics?: () => void;
     onMatchOnline: () => void;
     /** Left out for a song that cannot take a lyric file; the lyric file window then only exports. */
+    onApplyEdits?: (content: string, name: string) => Promise<boolean>;
     onImportLyrics?: (content: string, fileName: string) => void;
     /** The gains measured for the song. */
     gainValues?: ReplayGainValues;
@@ -48,6 +50,7 @@ export const SourceTab = <K extends string>({
     onChangeLyricSource,
     onClearLyrics,
     onMatchOnline,
+    onApplyEdits,
     onImportLyrics,
     gainValues,
     replayGainMode,
@@ -88,6 +91,7 @@ export const SourceTab = <K extends string>({
                 <PanelButton grow icon={Search} onClick={onMatchOnline}>
                     {t('localMusic.matchOnline')}
                 </PanelButton>
+                <EditLyricsButton apply={onApplyEdits} />
                 <LyricFileButton isDaylight={isDaylight} onImportLyrics={onImportLyrics} />
             </div>
 

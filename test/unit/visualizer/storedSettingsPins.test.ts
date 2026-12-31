@@ -18,6 +18,12 @@ import {
     DEFAULT_TEMPERA_TUNING,
     DEFAULT_TILT_TUNING,
 } from '@/types';
+import { DEFAULT_HANABI_TUNING } from '@/components/visualizer/hanabi/types';
+import { DEFAULT_MACHI_TUNING } from '@/components/visualizer/machi/types';
+import { defaults as miroDefaults } from '@/components/visualizer/miro/tuning';
+import { defaults as tuneDefaults } from '@/components/visualizer/tune/tuning';
+import { DEFAULT_METAPHOR_TUNING } from '@/components/visualizer/metaphor/types';
+import { DEFAULT_NEBBIA_TUNING } from '@/components/visualizer/nebbia/types';
 
 // test/unit/visualizer/storedSettingsPins.test.ts
 // Pins what the lyric styles and the backgrounds keep in localStorage: for every one of them, what
@@ -102,6 +108,16 @@ afterEach(() => {
 // What a current version writes: every field present and in range, none at its default where a
 // different value is as easy.
 const CURRENT: Record<string, unknown> = {
+    hanabi_tuning: {
+        ...DEFAULT_HANABI_TUNING,
+        colorMode: 'vivid', sparkAmount: 1.5, ornamentAmount: 0.5, textMotion: 1.2, blockOpacity: 0.7, riseSpeed: 0.6,
+        launches: !DEFAULT_HANABI_TUNING.launches, overlayFrame: !DEFAULT_HANABI_TUNING.overlayFrame, sky: 0.4, collage: 1.5,
+    },
+    machi_tuning: { ...DEFAULT_MACHI_TUNING, scene: 'konbini', timeOfDay: 'night', weather: 'snow', camera: 'custom', views: { ...DEFAULT_MACHI_TUNING.views, station: { azimuth: -20, elevation: 6, zoom: 1.6, panX: 1.5, panZ: -0.5 } }, motion: true, dof: 1.4, focus: 'lyrics', quality: { renderScale: 0.75, antialias: 'ssaa', shadows: 'low', reflections: 'off', glow: false, adaptive: false } },
+    miro_tuning: { transparent: true, keywordColors: false, themeColorMix: 0.4 },
+    nebbia_tuning: { ...DEFAULT_NEBBIA_TUNING, appear: ['write'], fade: ['fingers'], layouts: ['ribbon', 'orbit'], jitter: 1.2, mist: 0.5, refog: 6, spot: 1.2, rainHit: 2, render: { scale: 0.75, antialias: 'global' } },
+    tune_tuning: { character: 'gemini', scene: 'room', keywordColors: false },
+    metaphor_tuning: { ...DEFAULT_METAPHOR_TUNING, cutPace: 1.4, cameraMotion: 0.5, flow: 1.6, blobs: 0.4, halftone: 1.5, grain: 0.6, negative: !DEFAULT_METAPHOR_TUNING.negative, transitions: !DEFAULT_METAPHOR_TUNING.transitions, render: { scale: 0.75, antialias: 'global' } },
     classic_tuning: { enableWordRotation: false, breathingFloatMultiplier: 1.6, useLegacyLayout: true, wordSpacing: 1.2 },
     cadenza_tuning: { fontScale: 1.3, widthRatio: 0.6, motionAmount: 0.8, glowIntensity: 1.4, beamIntensity: 0 },
     partita_tuning: { showGuideLines: false, useSemanticLayout: false, staggerMin: 40, staggerMax: 150 },
@@ -170,6 +186,8 @@ const TUNING_KEYS = Object.keys(CURRENT);
 const everywhere = (text: string): Stored => Object.fromEntries(TUNING_KEYS.map(key => [key, text]));
 
 const DEFAULTS: Record<string, unknown> = {
+    hanabi_tuning: DEFAULT_HANABI_TUNING, machi_tuning: DEFAULT_MACHI_TUNING, nebbia_tuning: DEFAULT_NEBBIA_TUNING,
+    miro_tuning: miroDefaults, tune_tuning: tuneDefaults, metaphor_tuning: DEFAULT_METAPHOR_TUNING,
     classic_tuning: DEFAULT_CLASSIC_TUNING, cadenza_tuning: DEFAULT_CADENZA_TUNING, partita_tuning: DEFAULT_PARTITA_TUNING,
     fume_tuning: DEFAULT_FUME_TUNING, claddagh_tuning: DEFAULT_CLADDAGH_TUNING, cappella_tuning: DEFAULT_CAPPELLA_TUNING,
     tilt_tuning: DEFAULT_TILT_TUNING, diorama_tuning: DEFAULT_DIORAMA_TUNING, monet_tuning: DEFAULT_MONET_TUNING,

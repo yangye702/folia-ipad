@@ -1,3 +1,5 @@
+import type { NomandBackgroundTuning } from '../types';
+import { normalizeLyricRenderQuality } from './lyricRenderQuality';
 import {
     DEFAULT_CLADDAGH_TUNING,
     DEFAULT_DIORAMA_TUNING,
@@ -233,6 +235,26 @@ const decompressMonetBackground = (o: any): any => ({
     backgroundStreaksEnabled: o.mbse !== undefined ? o.mbse : DEFAULT_MONET_BACKGROUND_TUNING.backgroundStreaksEnabled,
 });
 
+/** The Nomand ASCII effect's fields under their short keys; absent fields stay absent. */
+interface CompressedNomandAscii {
+    as?: number;
+    am?: number;
+    aoc?: boolean;
+    ai?: boolean;
+}
+const compressNomandAscii = (t: Partial<NomandBackgroundTuning>): CompressedNomandAscii => ({
+    ...(t.asciiScale !== undefined ? { as: t.asciiScale } : {}),
+    ...(t.asciiMotion !== undefined ? { am: t.asciiMotion } : {}),
+    ...(t.asciiOriginalColors !== undefined ? { aoc: t.asciiOriginalColors } : {}),
+    ...(t.asciiInverted !== undefined ? { ai: t.asciiInverted } : {}),
+});
+const decompressNomandAscii = (o: CompressedNomandAscii): Partial<NomandBackgroundTuning> => ({
+    ...(o.as !== undefined ? { asciiScale: o.as } : {}),
+    ...(o.am !== undefined ? { asciiMotion: o.am } : {}),
+    ...(o.aoc !== undefined ? { asciiOriginalColors: o.aoc } : {}),
+    ...(o.ai !== undefined ? { asciiInverted: o.ai } : {}),
+});
+
 const compressNomandBackground = (t: any): any => ({
     is: t.imageSource,
     ...(t.effect !== undefined ? { e: t.effect } : {}),
@@ -254,6 +276,7 @@ const compressNomandBackground = (t: any): any => ({
     ...(t.halftoneDotsInverted !== undefined ? { hdi: t.halftoneDotsInverted } : {}),
     ...(t.lensDistortionSpread !== undefined ? { lds: t.lensDistortionSpread } : {}),
     ...(t.lensDistortionBulge !== undefined ? { ldb: t.lensDistortionBulge } : {}),
+    ...compressNomandAscii(t as Partial<NomandBackgroundTuning>),
     ...(t.lensDistortionDispersion !== undefined ? { ldd: t.lensDistortionDispersion } : {}),
     oe: t.overlayEnabled,
     oo: t.overlayOpacity,
@@ -281,6 +304,7 @@ const decompressNomandBackground = (o: any): any => ({
     ...(o.hdi !== undefined ? { halftoneDotsInverted: o.hdi } : {}),
     ...(o.lds !== undefined ? { lensDistortionSpread: o.lds } : {}),
     ...(o.ldb !== undefined ? { lensDistortionBulge: o.ldb } : {}),
+    ...decompressNomandAscii(o as CompressedNomandAscii),
     ...(o.ldd !== undefined ? { lensDistortionDispersion: o.ldd } : {}),
     overlayEnabled: o.oe !== undefined ? o.oe : DEFAULT_NOMAND_BACKGROUND_TUNING.overlayEnabled,
     overlayOpacity: o.oo !== undefined ? o.oo : DEFAULT_NOMAND_BACKGROUND_TUNING.overlayOpacity,
@@ -510,6 +534,7 @@ export const compressConfig = (config: any): string => {
     if (config.disableVisualizerVignette !== undefined) minified.dvv = config.disableVisualizerVignette;
     if (config.staticMode !== undefined) minified.stm = config.staticMode;
     if (config.visualizerOpacity !== undefined) minified.vo = config.visualizerOpacity;
+    if (config.lyricRenderQuality !== undefined) minified.lrq = normalizeLyricRenderQuality(config.lyricRenderQuality);
     if (config.hidePlayerTranslationSubtitle !== undefined) minified.hpts = config.hidePlayerTranslationSubtitle;
     if (config.showSubtitleTranslation !== undefined) minified.sst = config.showSubtitleTranslation;
     if (config.subtitleContentMode !== undefined) minified.scm = config.subtitleContentMode;
@@ -650,6 +675,7 @@ export const decompressConfig = (str: string): any => {
         if (parsed.dvv !== undefined) decompressed.disableVisualizerVignette = parsed.dvv;
         if (parsed.stm !== undefined) decompressed.staticMode = parsed.stm;
         if (parsed.vo !== undefined) decompressed.visualizerOpacity = parsed.vo;
+        if (parsed.lrq !== undefined) decompressed.lyricRenderQuality = normalizeLyricRenderQuality(parsed.lrq);
         if (parsed.hpts !== undefined) decompressed.hidePlayerTranslationSubtitle = parsed.hpts;
         if (parsed.sst !== undefined) decompressed.showSubtitleTranslation = parsed.sst;
         if (parsed.scm !== undefined) decompressed.subtitleContentMode = parsed.scm;
@@ -713,7 +739,7 @@ export const decompressConfig = (str: string): any => {
         const validKeys = [
             'theme', 'visualizerMode', 'randomVisualizerModePerSong', 'visualizerBackgroundMode', 'backgroundOpacity',
             'useCoverColorBg', 'disableVisualizerGeometricBackground', 'disableVisualizerVignette', 'staticMode',
-            'visualizerOpacity', 'hidePlayerTranslationSubtitle', 'showSubtitleTranslation', 'subtitleContentMode',
+            'visualizerOpacity', 'lyricRenderQuality', 'hidePlayerTranslationSubtitle', 'showSubtitleTranslation', 'subtitleContentMode',
             'subtitleOverlayBackground', 'subtitleUpcomingLyricsBlur', 'subtitleOverlayOpacity',
             'showHarmonySubtitle', 'harmonySubtitleBackground',
             'lyricsFontStyle', 'lyricsFontScale', 'lyricsFontWeight', 'lyricsFontFallbackFamilies',

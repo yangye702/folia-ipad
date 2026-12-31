@@ -78,6 +78,7 @@ test('a collection stays where the listener scrolled to when further tracks arri
     const middle = await centred(page);
     expect(middle).not.toBe('Track 000');
     await page.setViewportSize({ width: 2100, height: 1000 });
+    await expect(page.locator('.theme-polaroid-card').first()).toHaveCSS('width', '280px');
     const spaced = await rest(page);
     expect(spaced).not.toEqual(further);
     expect(await centred(page)).toBe(middle);
@@ -368,4 +369,13 @@ test('a list that was read to its end is still whole after reading it anew has f
     await page.waitForTimeout(1500);
     await locate.click();
     await expect(component.locator(`[data-probe-status="${NOT_WHOLE}"]`)).toHaveCount(1);
+});
+
+test('double-clicking a song card starts it playing', async ({ mount, page }) => {
+    const component = await mount('collectionGrid');
+    await expect(page.locator('[data-folia-grid-item-id]').first()).toBeVisible();
+    await expect(component.locator('[data-probe-current=""]')).toHaveCount(1);
+    // The middle card at rest; a double click on it plays the song instead of only re-centring it.
+    await page.locator('[data-folia-grid-item-id]').filter({ hasText: 'Track 000' }).first().dblclick();
+    await expect(component.locator('[data-probe-current="Track 000"]')).toHaveCount(1);
 });

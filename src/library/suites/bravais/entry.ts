@@ -61,6 +61,8 @@ const COLLECTION_ACTIONS: readonly LibraryActionId[] = [
     'play',
     'enqueue',
     'play-scope',
+    // 「播放全部」右边那一格：随机播放（命令面板的 shuffle-play-filtered）。
+    'shuffle-scope',
     'enqueue-scope',
     'filter',
     'sort',
@@ -117,6 +119,8 @@ const ARTIST_ACTIONS: readonly LibraryArtistActionId[] = [
     'play',
     'enqueue',
     'play-scope',
+    // 海报上「播放热门」右边那一格：随机播放（命令面板的 shuffle-top-songs）。
+    'shuffle-scope',
     'enqueue-scope',
     'filter',
     'reload',

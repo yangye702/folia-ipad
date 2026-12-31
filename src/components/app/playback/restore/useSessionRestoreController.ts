@@ -111,13 +111,14 @@ export function useSessionRestoreController({
                         getLocalSongs(),
                         getLocalLibraryCatalogSnapshot(),
                     ]);
+                    const displayCatalog = { ...catalog, coverSongs: localSongs };
                     const songsById = new Map(localSongs.map(song => [song.id, song]));
                     const rebuild = (cached: SongResult): SongResult | null => {
                         const songId = (cached as any).localRef?.songId || (cached as any).localData?.id;
                         if (!songId) return cached;
                         const localSong = songsById.get(songId);
                         if (!localSong) return null;
-                        return buildLocalQueue([localSong], undefined, catalog)[0] || null;
+                        return buildLocalQueue([localSong], undefined, displayCatalog)[0] || null;
                     };
                     lastSong = rebuild(lastSong);
                     lastQueue = (lastQueue || []).map(rebuild).filter((song): song is SongResult => Boolean(song));

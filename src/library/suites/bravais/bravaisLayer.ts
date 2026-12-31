@@ -77,6 +77,8 @@ export type BravaisSeamModel = {
     onSelectTab?: (key: string) => void;
     /** 播放 / 加入当前范围；没声明或不可用时不给。 */
     onPlayScope?: () => void;
+    /** 随机播放当前范围（core 的 shuffle-scope）：给了，「播放全部」就切成两半，右边一格是它（BravaisSeamPlayScope）。 */
+    onShuffleScope?: () => void;
     onEnqueueScope?: () => void;
     /**
      * 这面墙的「当前页过滤」输入位（设计稿 §7.6）：首页各页签、集合、歌手页、目录面板都有；suite 没声明过滤时不给。

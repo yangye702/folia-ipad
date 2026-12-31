@@ -79,7 +79,7 @@ const mountProbe = async (mount: (id: string) => Promise<unknown>, page: Page, s
 };
 
 const openArtist = async (page: Page, id: ArtistFixtureId) => {
-    expect(await page.evaluate(fixtureId => window.__libraryProbe!.openArtist(fixtureId), id)).toBe(true);
+    await expect.poll(() => page.evaluate(fixtureId => window.__libraryProbe!.openArtist(fixtureId), id)).toBe(true);
 };
 const artist = (page: Page) => page.evaluate(() => window.__libraryProbe!.artist());
 const back = (page: Page) => page.evaluate(() => window.__libraryProbe!.back());
@@ -444,7 +444,7 @@ for (const suite of SUITES) {
             const album = (await artist(page))!.albums[3];
             expect(album.link).toEqual({ source: 'online', providerId: PROBE_PROVIDER_A, type: 'album' });
 
-            expect(await page.evaluate(id => window.__libraryProbe!.openArtistAlbum(id), album.id)).toBe(true);
+            await expect.poll(() => page.evaluate(id => window.__libraryProbe!.openArtistAlbum(id), album.id)).toBe(true);
             await expect.poll(() => stack(page)).toEqual([main.name, artistAlbumName(3)]);
             expect(await topDescriptor(page)).toEqual({ source: 'online', providerId: PROBE_PROVIDER_A, type: 'album', id: album.id, name: album.name });
             await expect(artistLayer(page)).toHaveCount(0);
@@ -515,7 +515,7 @@ for (const suite of SUITES) {
             const filtered = artistAlbumIdsMatching(main, 'cedar');
             await expect.poll(async () => (await artist(page))?.albumIds).toEqual(filtered);
 
-            expect(await page.evaluate(id => window.__libraryProbe!.openArtistAlbum(id), filtered[0])).toBe(true);
+            await expect.poll(() => page.evaluate(id => window.__libraryProbe!.openArtistAlbum(id), filtered[0])).toBe(true);
             await expect.poll(() => stack(page)).toHaveLength(2);
             await back(page);
             await expect.poll(() => stack(page)).toEqual([main.name]);
@@ -586,13 +586,23 @@ for (const suite of SUITES) {
             await openArtist(page, 'artist-main');
             await waitForArtist(page, main.albumCount);
             const playable = topKeys(main, true);
-            await expect.poll(async () => (await artistSurface(page))?.availableActions).toEqual(['play-top-songs', 'enqueue-top-songs', 'reload']);
+            // 随机播放热门歌曲只有 grid / bravais 声明（TUI 已冻结）。
+            const shuffles = suite !== 'tui';
+            await expect.poll(async () => (await artistSurface(page))?.availableActions)
+                .toEqual(shuffles ? ['play-top-songs', 'shuffle-top-songs', 'enqueue-top-songs', 'reload'] : ['play-top-songs', 'enqueue-top-songs', 'reload']);
             expect(await artistSurface(page)).toMatchObject({ playableTopSongCount: playable.length, albumCount: main.albumCount, isFilterActive: false });
 
             await clearLog(page);
             expect(await runArtistSurface(page, 'play-top-songs')).toBe(true);
             await expect.poll(() => calls(page, 'playAll')).toHaveLength(1);
             expect((await lastCall(page, 'playAll'))?.ids).toEqual(playable);
+            expect((await lastCall(page, 'playAll'))?.shuffle).toBeUndefined();
+            if (shuffles) {
+                await clearLog(page);
+                expect(await runArtistSurface(page, 'shuffle-top-songs')).toBe(true);
+                await expect.poll(() => calls(page, 'playAll')).toHaveLength(1);
+                expect(await lastCall(page, 'playAll')).toMatchObject({ ids: playable, shuffle: true });
+            }
 
             await page.evaluate(keys => window.__libraryProbe!.seedQueue(keys), playable.slice(0, 3));
             await clearLog(page);
@@ -611,7 +621,9 @@ for (const suite of SUITES) {
             await mountProbe(mount, page, suite);
             await openArtist(page, 'local-artist');
             await waitForArtist(page, LOCAL_ALBUM_NAMES.length);
-            await expect.poll(async () => (await artistSurface(page))?.availableActions).toEqual(['play-top-songs', 'enqueue-top-songs', 'edit-entity']);
+            await expect.poll(async () => (await artistSurface(page))?.availableActions).toEqual(suite === 'tui'
+                ? ['play-top-songs', 'enqueue-top-songs', 'edit-entity']
+                : ['play-top-songs', 'shuffle-top-songs', 'enqueue-top-songs', 'edit-entity']);
             expect(await runArtistSurface(page, 'edit-entity')).toBe(true);
             await expect(page.getByRole('dialog')).toBeVisible();
         });

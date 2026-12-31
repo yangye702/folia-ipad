@@ -36,6 +36,8 @@ export const lyricCurrentTime = motionValue(0);
 /** Overall analyser energy, 0..1. */
 export const audioPower = motionValue(0);
 
+export const beatImpact = motionValue(0);
+export const downbeatImpact = motionValue(0);
 export const bass = motionValue(0);
 export const lowMid = motionValue(0);
 export const mid = motionValue(0);

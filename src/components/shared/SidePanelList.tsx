@@ -5,6 +5,7 @@ import { List as VirtualList } from 'react-window';
 import { useTranslation } from 'react-i18next';
 import { getSizedCoverUrl } from '../../utils/coverUrl';
 import { getSongArtistLabel, getSongCoverUrl } from '../../services/onlineMusic/songMetadata';
+import { SongListSearch, useListFilter } from './SongListSearch';
 import { useSidePanelBottomPx } from '../../hooks/usePlayerBottomBarBottomPx';
 
 export interface SidePanelListProps<T> {
@@ -12,6 +13,7 @@ export interface SidePanelListProps<T> {
     onClose: () => void;
     title: string;
     items: T[];
+    getSearchText?: (item: T) => string;
     renderItem: (item: T, index: number, style: React.CSSProperties) => React.ReactNode;
     itemHeight: number;
     isDaylight: boolean;
@@ -23,8 +25,9 @@ export interface SidePanelListProps<T> {
     headerActions?: React.ReactNode;
 }
 
-const RowComponent = ({ index, style, items, renderItem }: any): React.ReactElement => {
-    return <>{renderItem(items[index], index, style)}</>;
+const RowComponent = ({ index, style, items, rows, renderItem }: any): React.ReactElement => {
+    const sourceIndex = rows?.[index] ?? index;
+    return <>{renderItem(items[sourceIndex], sourceIndex, style)}</>;
 };
 
 export function SidePanelList<T>({
@@ -32,6 +35,7 @@ export function SidePanelList<T>({
     onClose,
     title,
     items,
+    getSearchText,
     renderItem,
     itemHeight,
     isDaylight,
@@ -47,7 +51,15 @@ export function SidePanelList<T>({
     const virtualListRef = useRef<any>(null);
     const bottomBarBottomPx = useSidePanelBottomPx();
 
-    const rowProps = React.useMemo(() => ({ items, renderItem }), [items, renderItem]);
+    const { query, setQuery, rows, count } = useListFilter(items, getSearchText);
+    const rowProps = React.useMemo(() => ({ items, rows, renderItem }), [items, rows, renderItem]);
+
+    // Reopening the list or asking to locate the current song must reveal the full collection.
+    useEffect(() => setQuery(''), [isOpen, revealTimes, setQuery]);
+    React.useLayoutEffect(() => {
+        const list = virtualListRef.current?.element;
+        if (query.trim() && list) list.scrollTop = 0;
+    }, [query]);
 
     // Measure list container height for react-window
     useEffect(() => {
@@ -66,36 +78,34 @@ export function SidePanelList<T>({
 
     // Scroll to focused index when opened or focused index changes
     useEffect(() => {
-        if (isOpen && focusedIndex !== undefined && virtualListRef.current) {
-            // Use a small timeout to ensure the list has rendered first
-                const isInitialOpen = lastScrollTargetRef.current === null;
-                const delay = isInitialOpen ? 50 : 350; // Debounce subsequent scroll updates
-                
-                const timer = setTimeout(() => {
-                    const list = virtualListRef.current;
-                    if (!list) return;
-    
-                    // If opening panel for the first time
-                    if (isInitialOpen) {
-                        // Start from nearby (e.g. 8 items above) to create a short smooth scroll effect
-                        const jumpIndex = Math.max(0, focusedIndex - 8);
-                        list.scrollToRow({ index: jumpIndex, align: 'start', behavior: 'auto' });
-                        
-                        setTimeout(() => {
-                            list.scrollToRow({ index: focusedIndex, align: 'center', behavior: 'smooth' });
-                        }, 50);
-                    } else {
-                        // If already open, just smoothly scroll to the target directly
-                        list.scrollToRow({ index: focusedIndex, align: 'center', behavior: 'smooth' });
-                    }
-                    
-                    lastScrollTargetRef.current = focusedIndex;
-                }, delay);
-                return () => clearTimeout(timer);
-            } else if (!isOpen) {
-                lastScrollTargetRef.current = null;
+        if (!isOpen || rows) {
+            lastScrollTargetRef.current = null;
+            return;
+        }
+        if (focusedIndex === undefined || focusedIndex < 0 || focusedIndex >= count) return;
+        const isInitialOpen = lastScrollTargetRef.current === null;
+        // Cancel both stages if filtering changes the set of virtual rows in between.
+        let centreTimer: ReturnType<typeof setTimeout> | undefined;
+        // Use a small timeout to ensure the list has rendered first.
+        const timer = setTimeout(() => {
+            const list = virtualListRef.current;
+            if (!list) return;
+            const centre = () => list.scrollToRow({ index: focusedIndex, align: 'center', behavior: 'smooth' });
+            if (isInitialOpen) {
+                // Start from nearby (eight items above) to create a short smooth scroll on opening.
+                list.scrollToRow({ index: Math.max(0, focusedIndex - 8), align: 'start', behavior: 'auto' });
+                centreTimer = setTimeout(centre, 50);
+            } else {
+                // If already open, just smoothly scroll to the target directly.
+                centre();
             }
-    }, [isOpen, focusedIndex, revealTimes]);
+            lastScrollTargetRef.current = focusedIndex;
+        }, isInitialOpen ? 50 : 350);
+        return () => {
+            clearTimeout(timer);
+            clearTimeout(centreTimer);
+        };
+    }, [isOpen, focusedIndex, revealTimes, rows, count]);
 
     return (
         <AnimatePresence>
@@ -126,6 +136,8 @@ export function SidePanelList<T>({
                         <div className="flex items-center gap-1 shrink-0">
                             {headerActions}
                             <button
+                                type="button"
+                                aria-label={t('ui.close')}
                                 onClick={onClose}
                                 className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
                             >
@@ -134,17 +146,20 @@ export function SidePanelList<T>({
                         </div>
                     </div>
 
+                    {getSearchText && (
+                        <SongListSearch query={query} setQuery={setQuery} count={count} total={items.length} />
+                    )}
                     {/* List Area */}
                     <div ref={listContainerRef} className="flex-1 overflow-hidden relative rounded-xl">
-                        {items.length === 0 ? (
+                        {count === 0 ? (
                             <div className="absolute inset-0 flex items-center justify-center opacity-50 text-sm">
-                                {t('home.loadingLibrary') || 'No items'}
+                                {rows ? t('home.gridSearchNoResults') : t('home.loadingLibrary')}
                             </div>
                         ) : (
                             <VirtualList
                                 listRef={virtualListRef}
                                 style={{ height: listHeight, width: '100%' }}
-                                rowCount={items.length}
+                                rowCount={count}
                                 rowHeight={itemHeight}
                                 rowProps={rowProps}
                                 rowComponent={RowComponent}

@@ -5,6 +5,7 @@ import { ChevronLeft } from 'lucide-react';
 import { loadCachedOrFetchCover } from './services/coverCache';
 import VisualizerRenderer from './components/visualizer/VisualizerRenderer';
 import CommandPalette from './components/command-palette/CommandPalette';
+import ScratchpadHost from './components/app/scratchpad/ScratchpadHost';
 import AddToPlaylistHost from './components/app/AddToPlaylistHost';
 import { useCommandPalette } from './components/command-palette/useCommandPalette';
 import { useCommandPaletteContext } from './hooks/useCommandPaletteContext';
@@ -65,6 +66,7 @@ import {
     createSearchAlbumCollection,
     createSearchArtistCollection,
 } from './components/app/search/searchCollectionAdapters';
+import { FiaEditorHost } from './components/fiaEditor/FiaEditorHost';
 import { usePlayerPanelModel } from './components/app/player-panel/usePlayerPanelModel';
 import { createQueueMutations } from './components/app/player-panel/createQueueMutations';
 import { Album, Artist, LyricData, Theme, PlayerState, SongResult, ReplayGainMode, StatusMessage, PlaybackContext, StageLoopMode, UnifiedSong } from './types';
@@ -85,7 +87,7 @@ import { useLibraryAccountProviders } from './library/core/account/useLibraryAcc
 import { resolveActiveProviderSummary } from './library/core/account/accountRules';
 import { useAppPreferences } from './hooks/useAppPreferences';
 import { useElectronPlaybackBridge } from './components/app/playback/bridges/useElectronPlaybackBridge';
-import { useElectronDisplaySleepBlocker } from './hooks/useElectronDisplaySleepBlocker';
+import { useDisplaySleepBlocker } from './hooks/useDisplaySleepBlocker';
 import { useSleepTimer } from './hooks/useSleepTimer';
 import { useProviderNotices } from './components/app/useProviderNotices';
 import { useLocalLibraryAutoScan } from './hooks/useLocalLibraryAutoScan';
@@ -468,7 +470,7 @@ export default function App() {
         handleSetVisualizerMode,
     } = useVisualizerSettingsStore(useShallow(selectVisualizerSettingsSnapshot));
 
-    useElectronDisplaySleepBlocker(
+    useDisplaySleepBlocker(
         preventDisplaySleepDuringPlayback,
         playerState === PlayerState.PLAYING,
     );
@@ -960,7 +962,7 @@ export default function App() {
         setLyricsStable,
     ]);
 
-    const { addNavidromeSongsToQueue, applyQueueBatchOperation, removeQueueSong, moveQueueSongToEnd, moveQueueSongToNext, moveQueueSong } = useMemo(() => createQueueMutations({
+    const { addNavidromeSongsToQueue, applyQueueBatchOperation, removeQueueSong, moveQueueSongToEnd, moveQueueSongToNext, moveQueueSong, moveQueueBlock } = useMemo(() => createQueueMutations({
         currentSong,
         playQueue,
         persistLastPlaybackCache,
@@ -989,6 +991,7 @@ export default function App() {
         addOnlineSongsToQueue,
         playSong,
         playOnlineQueueFromStart,
+        playOnlineQueueShuffled,
         handleQueueAddAndPlay,
         handleSearchOverlaySubmit,
         handleSearchLoadMore,
@@ -2162,6 +2165,7 @@ export default function App() {
         openStagePlayer,
         theme,
         playAll: playOnlineQueueFromStart,
+        shufflePlayAll: playOnlineQueueShuffled,
         addAllToQueue: addOnlineSongsToQueue,
         addSongToQueue: addOnlineSongToQueue,
         onStatusMessage: setStatusMsg,
@@ -2382,6 +2386,7 @@ export default function App() {
         libraryOccludesPlayer,
         hasLibraryOcclusionSettled,
         handoffKeepsVisualizer: wallHandoff.keepsVisualizer,
+        handoffActive: wallHandoff.active,
     });
     // 首页墙透出来的 visualizer 加模糊（bravais「墙后的画面」，stage 报告；只在首页墙露着时）。
     const libraryBackdropBlur = useLibraryPlayerOcclusionStore(state => selectLibraryPlayerBackdrop(state).blur);
@@ -2827,9 +2832,15 @@ export default function App() {
             <PonderHost theme={theme} isDaylight={isDaylight} />
 
             {currentView === 'player' && !(isLyricMatchOpen && isLocalPlaybackSong(currentSong)) && (
-                <PlayerPanel model={playerPanelModel} />
+                <FiaEditorHost audioRef={audioRef} listenFrom={handleMonetLyricLineSeek} toggle={togglePlay}
+                    disabled={isNowPlayingControlDisabled} isDaylight={isDaylight} preview={setLyricsStable}>
+                    <PlayerPanel model={playerPanelModel} />
+                </FiaEditorHost>
             )}
 
+            <ScratchpadHost currentSong={currentSong} playQueue={playQueue} onSeek={seekMainAudio}
+                onMoveBlock={moveQueueBlock} onPlaySong={(song, queue) => void playSong(song, queue, false, { shouldNavigateToPlayer: false })}
+                localSongs={localSongs} localPlaylists={localPlaylists} refreshPlaylists={loadLocalPlaylists} />
             <ThemeQuickEditorHost onSaveAiTheme={saveEditedAiDualTheme} onSaveCustomTheme={saveCustomDualTheme} />
 
             {/* Mounted here rather than inside the panel that used to own it: the picker answers a

@@ -1,0 +1,14 @@
+// Shape of a Folia v0.8.6 beat accent table.
+export interface BeatAccents {
+    v: number;
+    /** One entry per beat of the grid, in the grid's order. */
+    impact: number[];
+    low: number[];
+    mid: number[];
+    high: number[];
+    /** 1 when the beat's bar has rhythm, 0 when it is sustained sound only (no beat FX there). */
+    rhythmic: number[];
+    /** 1 when the beat is a felt beat, 0 for one the model counted between them (see above). */
+    pulse: number[];
+    trackScale: number;
+}

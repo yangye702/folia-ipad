@@ -201,7 +201,7 @@ const VisualizerHarmonyOverlay: React.FC<VisualizerHarmonyOverlayProps> = ({
     }, [currentTime, updateSnapshot]);
 
     useMotionValueEvent(currentTime, 'change', updateSnapshot);
-    const harmonyTopPx = 76;
+    const harmonyTopPx = HARMONY_TOP_PX;
 
     return (
         <AnimatePresence>
@@ -279,3 +279,5 @@ const VisualizerHarmonyOverlay: React.FC<VisualizerHarmonyOverlayProps> = ({
 };
 
 export default VisualizerHarmonyOverlay;
+
+export const HARMONY_TOP_PX = 76;

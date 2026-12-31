@@ -84,9 +84,9 @@ export const useRecentPlaysRecorder = ({ audioRef, currentSong, activeDeck }: Us
         return whenHeard(audio, dueAt, reports => {
             const heard = song.current;
             const source = heard ? getPlaybackSourceRef(heard) : null;
-            if (!heard || source?.kind !== 'online') return;
+            if (!heard || !source || (source.kind !== 'online' && source.kind !== 'local')) return;
             // The account at that moment: a listener can sign out or in during the song.
-            const account = useOnlineProviderAccountStore.getState().accounts[source.providerId]?.user;
+            const account = source.kind === 'online' ? useOnlineProviderAccountStore.getState().accounts[source.providerId]?.user : null;
             const accountId = String(account?.id ?? '');
             if (reports === 0) noteSongPlayed(heard, accountId);
             else noteSongListened(heard, accountId, lengthOf(audio, heard) * 1000, reports > 1);

@@ -1,3 +1,4 @@
+import { localAudioFailureKey } from '../../../../services/localFilesImport';
 import i18n from '../../../../i18n/config';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { getCachedCoverUrl, loadCachedOrFetchCover } from '../../../../services/coverCache';
@@ -171,12 +172,13 @@ export const restorePlaybackSourceForSong = async (
     }
 
     const legacyLocalData = (song as SongResult & { localData?: LocalSong }).localData;
-    if (isLocalPlaybackSong(song) || legacyLocalData?.id) {
-        const localSongId = isLocalPlaybackSong(song) ? song.localRef.songId : legacyLocalData?.id;
+    const sourceSongId = song.sourceRef?.kind === 'local' ? song.sourceRef.mediaId : undefined;
+    if (isLocalPlaybackSong(song) || sourceSongId || legacyLocalData?.id) {
+        const localSongId = (isLocalPlaybackSong(song) && song.localRef?.songId) || sourceSongId || legacyLocalData?.id;
         let songToRestore: LocalSong | undefined;
         // A local file that cannot be restored has no case of its own: told to the extensions with none,
         // and only where the listener sees the message.
-        const tellLocalFailure = (textKey: 'status.localSongNotInLibrary' | 'status.localFileReauthorize') => {
+        const tellLocalFailure = (textKey: 'status.localSongNotInLibrary' | ReturnType<typeof localAudioFailureKey>) => {
             if (showRestoreMessage({ type: 'info', text: i18n.t(textKey) })) {
                 notifyPlaybackFailed({ song, reason: null, phase: 'restore', willAutoSkip: false });
             }
@@ -186,13 +188,13 @@ export const restorePlaybackSourceForSong = async (
 
         if (localSongId) {
             songToRestore = songs.find(candidate => candidate.id === localSongId);
-        }
-
-        if (!songToRestore) {
-            songToRestore = songs.find(candidate =>
+        } else {
+            // Only legacy snapshots without a library ID may fall back to a single unambiguous match.
+            const matches = songs.filter(candidate =>
                 (candidate.title || candidate.fileName) === song.name &&
                 Math.abs(candidate.duration - song.durationMs) < 1000,
             );
+            if (matches.length === 1) songToRestore = matches[0];
         }
 
         if (!songToRestore) {
@@ -209,7 +211,7 @@ export const restorePlaybackSourceForSong = async (
         }
         if (!audio) {
             console.warn('[restorePlaybackSourceForSong] Local song file not accessible - needs resync');
-            tellLocalFailure('status.localFileReauthorize');
+            tellLocalFailure(localAudioFailureKey(songToRestore, 'status.localFileReauthorize'));
             return 'failed';
         }
 
@@ -228,7 +230,7 @@ export const restorePlaybackSourceForSong = async (
                 ? songToRestore.onlineMetadata?.coverUrl || localCoverUrl
                 : localCoverUrl,
             preferOnlineMetadata: false,
-        }), catalog);
+        }), { ...catalog, coverSongs: songs });
         replaceShownSong(song, restoredSong);
         // A file found again under another id: the key has followed the rebuilt song.
         restoredSongKey = getPlaybackSongKey(restoredSong);
@@ -254,10 +256,8 @@ export const restorePlaybackSourceForSong = async (
             const fetchedCoverUrl = await loadCachedOrFetchCover(cacheKey, songToRestore.onlineMetadata.coverUrl);
             if (overtaken()) return 'stale';
             setCachedCoverUrl(fetchedCoverUrl);
-        } else if (localCoverUrl) {
-            setCachedCoverUrl(localCoverUrl);
         } else {
-            setCachedCoverUrl(null);
+            setCachedCoverUrl(localCoverUrl || restoredSong.album?.coverUrl || null);
         }
         const restoredQueue = replacePlaybackSongInQueue(queue || [restoredSong], restoredSong);
         void persistLastPlaybackCache?.(restoredSong, restoredQueue);

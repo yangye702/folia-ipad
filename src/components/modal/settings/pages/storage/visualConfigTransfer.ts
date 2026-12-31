@@ -1,3 +1,4 @@
+import { normalizeLyricRenderQuality } from '../../../../../utils/lyricRenderQuality';
 import { applyVisualizerTuningsToSettings } from '../../../../visualizer/tuningRegistry';
 import { importFoliumParams, snapshotFoliumParams } from '../../../../../mods/params/paramStore';
 import { buildVisualSettingsConfig } from '../../../../../services/obs/visualSettingsConfig';
@@ -131,6 +132,9 @@ export const applyImportedConfig = (config: any, keys: string[], theme: ConfigTh
     }
     if (has('visualizerOpacity')) {
         storeVisualizer.handleSetVisualizerOpacity(config.visualizerOpacity);
+    }
+    if (has('lyricRenderQuality')) {
+        storeVisualizer.handleSetLyricRenderQuality(normalizeLyricRenderQuality(config.lyricRenderQuality));
     }
     if (has('hidePlayerTranslationSubtitle')) {
         storeTypographySettings.handleToggleHidePlayerTranslationSubtitle(Boolean(config.hidePlayerTranslationSubtitle));

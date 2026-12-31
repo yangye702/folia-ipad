@@ -29,12 +29,13 @@ import { escapeCloses, tabTarget } from './sheetKeys';
  * side: a dialog with a column of choices beside its content (`aside`); it is at least 420 high,
  * or as high as the window lets it be: in a lower window its body scrolls, as in the other sizes.
  */
-export type SheetSize = 's' | 'm' | 'l' | 'side';
+export type SheetSize = 's' | 'm' | 'l' | 'xl' | 'side';
 
 const SIZE_CLASS: Record<SheetSize, string> = {
     s: 'w-[400px]',
     m: 'w-[600px]',
     l: 'h-[720px] w-[880px]',
+    xl: 'h-[720px] w-[1160px]',
     side: 'min-h-[min(420px,100%)] w-[772px]',
 };
 
@@ -333,7 +334,7 @@ const SheetFrame: React.FC<SheetFrameProps> = ({
                                 aria-label={t('ui.close')}
                                 // Not `disabled`: the dimmed X still takes the pointer and the keyboard, so its tip can show.
                                 aria-disabled={closeDisabled || undefined}
-                                className={`st-t-fast grid h-8 w-8 place-items-center rounded-lg text-[color:var(--st-t2)] transition-[background-color,color,opacity] ${closeDisabled ? 'cursor-not-allowed opacity-40' : 'hover:bg-[var(--st-fill)] hover:text-[color:var(--st-t1)]'}`}
+                                className={`st-t-fast grid h-8 w-8 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 [@media(hover:none)]:min-h-11 [@media(hover:none)]:min-w-11 place-items-center rounded-lg text-[color:var(--st-t2)] transition-[background-color,color,opacity] ${closeDisabled ? 'cursor-not-allowed opacity-40' : 'hover:bg-[var(--st-fill)] hover:text-[color:var(--st-t1)]'}`}
                             >
                                 <X size={16} />
                             </button>

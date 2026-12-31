@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { isAppleMobileWebKit } from '../../../../utils/platform';
 import { Theme } from '../../../../types';
 import { ARRIVING_MARK } from '../../preview/frozenPicture';
 import { useFirstFrameDrawn, useLayerUnseen } from '../../styleTransition/firstFrame';
@@ -18,12 +19,9 @@ const detectIOSSafari = () => {
     if (typeof navigator === 'undefined') return false;
 
     const ua = navigator.userAgent;
-    const isAppleMobile = /iPad|iPhone|iPod/i.test(ua)
-        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const isWebKit = /WebKit/i.test(ua);
     const isAltIOSBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|YaBrowser|GSA/i.test(ua);
 
-    return isAppleMobile && isWebKit && !isAltIOSBrowser;
+    return isAppleMobileWebKit() && !isAltIOSBrowser;
 };
 
 const buildSoftFocusCover = (coverUrl: string): Promise<string | null> => new Promise((resolve) => {

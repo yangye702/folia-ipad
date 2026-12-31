@@ -134,6 +134,7 @@ const BravaisArtist: React.FC<LibraryArtistSurfaceProps> = ({
 
     const { capabilities, offers } = view;
     const playScopeEnabled = offers('play-scope') && capabilities['play-scope'].enabled;
+    const shuffleScopeEnabled = offers('shuffle-scope') && capabilities['shuffle-scope'].enabled;
     const enqueueScopeEnabled = offers('enqueue-scope') && capabilities['enqueue-scope'].enabled;
     const title = snapshot?.detail?.name || collection.name;
     const scopeLabels = useMemo(() => ({
@@ -145,12 +146,13 @@ const BravaisArtist: React.FC<LibraryArtistSurfaceProps> = ({
         crumb: title,
         meta,
         onPlayScope: playScopeEnabled ? callbacks.onPlayScope : undefined,
+        onShuffleScope: shuffleScopeEnabled ? callbacks.onShuffleScope : undefined,
         onEnqueueScope: enqueueScopeEnabled ? callbacks.onEnqueueScope : undefined,
         scopeLabels,
         filter: seamFilter,
         collection: seamCollection,
         artist: seamArtist,
-    }), [callbacks, enqueueScopeEnabled, meta, playScopeEnabled, scopeLabels, seamArtist, seamCollection, seamFilter, title]);
+    }), [callbacks, enqueueScopeEnabled, meta, playScopeEnabled, scopeLabels, seamArtist, seamCollection, seamFilter, shuffleScopeEnabled, title]);
 
     const mode = isFilterActive ? 'finite' : 'infinite';
     const layer = useMemo<BravaisLayer>(() => ({

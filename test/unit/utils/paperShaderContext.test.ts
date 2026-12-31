@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PaperShaderElement } from '@paper-design/shaders';
 import { createPaperShaderReleaseRef, PAPER_SHADER_CONTEXT_ATTRIBUTES } from '@/utils/paperShaderContext';
 
@@ -44,5 +44,28 @@ describe('createPaperShaderReleaseRef', () => {
 
     it('asks for a context without MSAA or depth', () => {
         expect(PAPER_SHADER_CONTEXT_ATTRIBUTES).toEqual({ antialias: false, depth: false });
+    });
+});
+
+describe('shader feature detection', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.resetModules();
+    });
+
+    it('displays the fallback if the browser denies a context', async () => {
+        vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
+        const { supportsPaperShaders } = await import('@/utils/paperShaderContext');
+        expect(supportsPaperShaders()).toBe(false);
+    });
+
+    it('runs a single probe and releases the temporary context', async () => {
+        const { canvas, loseContext } = fakeShaderElement(false);
+        vi.stubGlobal('document', { createElement: () => canvas });
+        const { supportsPaperShaders } = await import('@/utils/paperShaderContext');
+        expect(supportsPaperShaders()).toBe(true);
+        expect(supportsPaperShaders()).toBe(true);
+        expect(canvas.getContext).toHaveBeenCalledTimes(1);
+        expect(loseContext).toHaveBeenCalledOnce();
     });
 });

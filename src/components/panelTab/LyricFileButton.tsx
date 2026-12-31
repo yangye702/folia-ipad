@@ -1,3 +1,4 @@
+import { FiaEditorContext } from '../fiaEditor/FiaEditorHost';
 import React, { useCallback, useState } from 'react';
 import { ArrowDownUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +27,7 @@ type LyricFileButtonProps = {
 
 const LyricFileButton: React.FC<LyricFileButtonProps> = ({ isDaylight, onImportLyrics }) => {
     const { t } = useTranslation();
+    const openEditor = React.useContext(FiaEditorContext);
     const [isOpen, setIsOpen] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
     const currentSong = usePlaybackStore(state => state.currentSong);
@@ -99,6 +101,7 @@ const LyricFileButton: React.FC<LyricFileButtonProps> = ({ isDaylight, onImportL
                 isOpen={isOpen}
                 onClose={close}
                 isDaylight={isDaylight}
+                onEditFile={openEditor ? () => { close(); openEditor('file'); } : undefined}
                 onImportChange={onImportLyrics ? handleImportChange : undefined}
                 canExportCurrent={canExportCurrent}
                 isExporting={isExporting}

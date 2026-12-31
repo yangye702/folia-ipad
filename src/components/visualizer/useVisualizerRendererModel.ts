@@ -80,6 +80,7 @@ export const useVisualizerRendererModel = ({
     const obsKeepMainWindowAnimation = useStageSettingsStore(state => state.obsKeepMainWindowAnimation);
     const visualizerOpacity = useVisualizerSettingsStore(state => state.visualizerOpacity);
     const disableGeometricBackground = useVisualizerSettingsStore(state => state.disableVisualizerGeometricBackground);
+    const onMachiTuningChange = useVisualizerSettingsStore(state => state.handleSetMachiTuning);
     const onMonetTuningChange = useVisualizerSettingsStore(state => state.handleSetMonetTuning);
     const typography = useTypographySettingsStore(useShallow(state => ({
         lyricsFontScale: state.lyricsFontScale,
@@ -157,6 +158,7 @@ export const useVisualizerRendererModel = ({
         isPlayerChromeHidden,
         hideTranslationSubtitle,
         visualizerTunings,
+        onVisualizerTuningChange: mode === 'machi' ? onMachiTuningChange : undefined,
         onMonetTuningChange,
         ...assets,
         // Only a style that reads a click on a lyric line says so in its entry; the rest have no line

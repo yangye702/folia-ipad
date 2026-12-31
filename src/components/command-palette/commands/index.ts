@@ -1,6 +1,7 @@
 import { assertExecuteShortcutsArePrefixFree } from '../executeShortcuts';
 import type { CommandPaletteCommand } from '../types';
 import { filterViewCommand } from './filterViewCommand';
+import { scratchpadCommands } from './scratchpadCommands';
 import { gridCommands } from './gridCommands';
 import { directoryCommands } from './directoryCommands';
 import { artistCommands } from './artistCommands';
@@ -77,6 +78,7 @@ const buildOpenHotkeyIndex = (commands: CommandPaletteCommand[]) => {
 
 export const ALL_COMMAND_PALETTE_COMMANDS: CommandPaletteCommand[] = assertExecuteShortcutsArePrefixFree(assertUniqueOpenHotkeys(assertUniqueCommandIds([
     filterViewCommand,
+    ...scratchpadCommands,
     ...gridCommands,
     ...directoryCommands,
     ...artistCommands,

@@ -385,6 +385,25 @@ describe('restorePlaybackSourceForSong (local)', () => {
         expect(listener).toHaveBeenCalledWith({ song: localSong, reason: null, phase: 'restore', willAutoSkip: false });
     });
 
+    it('does not restore a different recording when a local id is missing but title and duration collide', async () => {
+        vi.mocked(getLocalSongs).mockResolvedValueOnce([{ ...localRecord, id: 'other-recording' }]);
+        await expect(restoreLocal()).resolves.toBe('failed');
+        expect(getAudioFromLocalSong).not.toHaveBeenCalled();
+        expect(toastState.current).toEqual({ type: 'info', text: 'status.localSongNotInLibrary' });
+    });
+
+    it.each([
+        [undefined, 'status.legacyPrivateAudioUnavailable'],
+        ['blocks-v1:test', 'status.privateAudioUnavailable'],
+    ])('offers recovery for a private copy with fingerprint %s instead of a directory permission prompt', async (digest, text) => {
+        vi.mocked(getLocalSongs).mockResolvedValueOnce([{
+            ...localRecord, copiedAudioDigest: digest, filePath: 'Files-00000000-0000-4000-8000-000000000001/song.mp3',
+        }]);
+        vi.mocked(getAudioFromLocalSong).mockResolvedValueOnce(null);
+        await expect(restoreLocal()).resolves.toBe('failed');
+        expect(toastState.current).toEqual({ type: 'info', text });
+    });
+
     it('reports a local file that can no longer be opened', async () => {
         vi.mocked(getLocalSongs).mockResolvedValueOnce([localRecord]);
         vi.mocked(getAudioFromLocalSong).mockResolvedValueOnce(null);

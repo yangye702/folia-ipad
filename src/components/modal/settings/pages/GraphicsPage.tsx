@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import type { LyricAntialias } from '../../../../types';
+import { LYRIC_RENDER_SCALES } from '../../../../utils/lyricRenderQuality';
+import { lyricAntialiasChoices, lyricRenderScaleChoices } from '../../../visualizer/renderQuality/LyricRenderQualityRows';
+
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import ConfirmDialog from '../../../shared/ConfirmDialog';
@@ -30,6 +34,9 @@ const O = {
     staticMode: option(PERFORMANCE, 'enableStaticMode', 'options.enableStaticMode'),
     homeBackground: option(PERFORMANCE, 'disableHomeDynamicBackground', 'options.disableHomeDynamicBackground'),
     nativeBlur: option(PERFORMANCE, 'enablePlayerPageNativeBlur', 'options.enablePlayerPageNativeBlur'),
+    webBeat: option(PERFORMANCE, 'webBeat', 'options.webBeat'),
+    lyricRenderScale: option(PERFORMANCE, 'lyricRenderScale', 'options.lyricRenderScale'),
+    lyricAntialias: option(PERFORMANCE, 'lyricAntialias', 'options.lyricAntialias'),
     frameRate: option(PERFORMANCE, 'visualizerFrameRate', 'options.visualizerFrameRate'),
     frameRateValue: option(PERFORMANCE, 'visualizerFrameRateValue', 'options.visualizerFrameRateValue'),
     glowFix: option(PERFORMANCE, 'glowBlurQuantize', 'options.glowBlurQuantize'),
@@ -65,6 +72,10 @@ const GraphicsPage: React.FC = () => {
     const nativeBlur = usePlayerChromeSettingsStore(state => state.enablePlayerPageNativeBlur);
     const setNativeBlur = usePlayerChromeSettingsStore(state => state.handleTogglePlayerPageNativeBlur);
     const visualizer = useVisualizerSettingsStore(useShallow(state => ({
+        webBeat: state.webBeat,
+        setWebBeat: state.handleSetWebBeat,
+        renderQuality: state.lyricRenderQuality,
+        setRenderQuality: state.handleSetLyricRenderQuality,
         frameRate: state.visualizerFrameRate,
         glowFix: state.glowBlurQuantize,
         setFrameRate: state.handleSetVisualizerFrameRate,
@@ -113,6 +124,26 @@ const GraphicsPage: React.FC = () => {
                         />
                     </Row>
                 </Reveal>
+                <Row option={O.webBeat} hint={t('options.webBeatDesc')}>
+                    <Toggle checked={visualizer.webBeat} onChange={visualizer.setWebBeat} />
+                </Row>
+                <Row option={O.lyricRenderScale} note={t('options.lyricRenderScaleDesc')}>
+                    <Segmented
+                        value={String(visualizer.renderQuality.scale)}
+                        options={lyricRenderScaleChoices()}
+                        onChange={(value) => {
+                            const scale = LYRIC_RENDER_SCALES.find(candidate => String(candidate) === value);
+                            if (scale) visualizer.setRenderQuality({ scale });
+                        }}
+                    />
+                </Row>
+                <Row option={O.lyricAntialias} note={t('options.lyricAntialiasDesc')}>
+                    <Segmented<LyricAntialias>
+                        value={visualizer.renderQuality.antialias}
+                        options={lyricAntialiasChoices(t)}
+                        onChange={antialias => visualizer.setRenderQuality({ antialias })}
+                    />
+                </Row>
                 <Row
                     option={O.glowFix}
                     hint={(
