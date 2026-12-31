@@ -3,7 +3,10 @@ import type { MutableRefObject, RefObject } from 'react';
 import { PlayerState } from '../../../../types';
 import type { ReplayGainInfo, ReplayGainMode, SongResult, StatusMessage } from '../../../../types';
 import type { LocalSong } from '../../../../types';
-import { resolveNavidromePlaybackCarrier } from '../../../../utils/appPlaybackGuards';
+import { isAppleMobileWebKit } from '../../../../utils/platform';
+import { requestPlaybackSession, prefersDirectPlayback } from '../../../../utils/playbackSession';
+import { useAutomixSettingsStore } from '../../../../stores/useAutomixSettingsStore';
+import { isLocalPlaybackSong, resolveNavidromePlaybackCarrier } from '../../../../utils/appPlaybackGuards';
 import { calculateReplayGain } from '../../../../utils/replayGain';
 import { applyAudioEqualizerSettings } from '../../../../services/audioEqualizerGraph';
 import { type AudioEffectChain } from '../../../../services/audioEffects/effectChain';
@@ -71,6 +74,10 @@ export function usePlaybackAudioBridge({
     const effectChainRef = useRef<AudioEffectChain | null>(null);
     const audioEqualizerSettings = useAudioSettingsStore(state => state.audioEqualizerSettings);
 
+    const transitions = useAutomixSettingsStore(state => state.automixEnabled);
+    const appleMobile = isAppleMobileWebKit();
+    const directPlayback = prefersDirectPlayback(appleMobile, audioEqualizerSettings.enabled, transitions, replayGainMode);
+
     // Recalculates source-specific gain after the audio graph or playback settings become ready.
     const applyReplayGain = useCallback(() => {
         if (!currentSong || !gainNodeRef.current || !audioContextRef.current) return;
@@ -127,6 +134,10 @@ export function usePlaybackAudioBridge({
     }, [audioContextRef, currentSong, gainNodeRef, getActiveChain, localSongs, replayGainMode]);
 
     const setupAudioAnalyzer = useCallback(() => {
+        if (appleMobile) requestPlaybackSession();
+        // Routing a deck through createMediaElementSource is irreversible for that element.
+        // Keep iOS playback independent of a suspended AudioContext unless DSP was requested.
+        if (directPlayback) return;
         // The context is the sentinel, not the source node: a deck that failed to connect must
         // not let this run twice, because createMediaElementSource throws on a second call.
         if (!audioRef.current || audioContextRef.current) return;
@@ -160,7 +171,14 @@ export function usePlaybackAudioBridge({
         } catch (error) {
             console.error('Audio Context Setup Failed:', error);
         }
-    }, [analyserRef, applyReplayGain, audioContextRef, audioEqualizerSettings, audioRef, connectDecks, gainNodeRef, getTargetPlaybackVolume, syncOutputGain]);
+    }, [appleMobile, directPlayback, analyserRef, applyReplayGain, audioContextRef, audioEqualizerSettings, audioRef, connectDecks, gainNodeRef, getTargetPlaybackVolume, syncOutputGain]);
+
+    // A listener may turn on an effect during a track that started on the native route.
+    useEffect(() => {
+        if (appleMobile && !directPlayback && audioRef.current && !audioRef.current.paused && !audioContextRef.current) {
+            setupAudioAnalyzer();
+        }
+    }, [appleMobile, directPlayback, audioRef, audioContextRef, setupAudioAnalyzer]);
 
     /**
      * Writes a fully-played track's audio and cover into the media cache.
@@ -256,7 +274,11 @@ export function usePlaybackAudioBridge({
             // source runs this effect again, and that run is the one meant to start it.
             if (audioRef.current.error) return;
 
-            if (shouldAutoPlayRef.current && !isLyricsLoading) {
+            // A local file is already playable while optional cover/lyric matching finishes.
+            // In a background tab that work may be throttled past the next track's start.
+            const nativeFileReady = directPlayback && !audioContextRef.current
+                && audioSrc.startsWith('blob:') && isLocalPlaybackSong(currentSong);
+            if (shouldAutoPlayRef.current && (!isLyricsLoading || nativeFileReady)) {
                 // The deck has its source and is buffering, but its blend is not due yet. Bail
                 // WITHOUT spending the intent - this effect runs again when the hold lifts, and
                 // that run is the one meant to start it.
@@ -285,6 +307,7 @@ export function usePlaybackAudioBridge({
                 }
 
                 syncOutputGain(getTargetPlaybackVolume(), 0);
+                if (appleMobile) requestPlaybackSession();
                 const playPromise = audioRef.current.play();
                 if (playPromise !== undefined) {
                     playPromise
@@ -317,7 +340,7 @@ export function usePlaybackAudioBridge({
                 }
             }
         }
-    }, [audioRef, audioSrc, getTargetPlaybackVolume, isAutoplayHeld, isLyricsLoading, setPlayerState, setStatusMsg, setupAudioAnalyzer, shouldAutoPlayRef, suppressAutoplayRef, syncOutputGain, t]);
+    }, [appleMobile, audioContextRef, currentSong, directPlayback, audioRef, audioSrc, getTargetPlaybackVolume, isAutoplayHeld, isLyricsLoading, setPlayerState, setStatusMsg, setupAudioAnalyzer, shouldAutoPlayRef, suppressAutoplayRef, syncOutputGain, t]);
 
     // Tells this bridge that the active deck ALREADY holds `src` and is sounding it, so the next time
     // `audioSrc` settles on that value the reload effect above treats it as a no-op instead of calling

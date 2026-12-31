@@ -64,20 +64,25 @@ export const getSongQueueFacets = (song: SongResult, providedMetadata?: Provider
     return [...artistFacets, ...albumFacet];
 };
 
+// Plain list searches share the palette's song metadata, without treating a row number as a title.
+export const getSongListSearchText = (song: SongResult, metadata = getProviderSongMetadata(song)) =>
+    normalizeQueueSearchText([
+        song.name,
+        ...metadata.artists.map(artist => artist.name),
+        metadata.album?.name,
+        // Some legacy adapters accept only their wire format on a second metadata read.
+        // The queue may already contain the normalized names from the first read.
+        ...(metadata.aliases.length || !Array.isArray(song.aliases) ? metadata.aliases : song.aliases),
+        ...(metadata.translatedNames.length || !Array.isArray(song.translatedNames) ? metadata.translatedNames : song.translatedNames),
+    ].filter(Boolean).join(' '));
+
 export const buildQueueSearchIndex = (queue: SongResult[]): QueueSearchEntry[] => queue.map((song, queueIndex) => {
     const metadata = getProviderSongMetadata(song);
     return {
         song,
         queueIndex,
         facets: getSongQueueFacets(song, metadata),
-        searchText: normalizeQueueSearchText([
-            String(queueIndex + 1),
-            song.name,
-            ...metadata.artists.map(artist => artist.name),
-            metadata.album?.name,
-            ...metadata.aliases,
-            ...metadata.translatedNames,
-        ].filter(Boolean).join(' ')),
+        searchText: [String(queueIndex + 1), getSongListSearchText(song, metadata)].filter(Boolean).join(' '),
     };
 });
 

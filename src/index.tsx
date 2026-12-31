@@ -1,3 +1,4 @@
+import { requestPlaybackSession } from './utils/playbackSession';
 import { Buffer } from 'buffer';
 import { installGlobalVisualizerFrameRateLimiter } from './utils/frameRateLimiter';
 import { installConsoleLogCapture } from './utils/consoleLogBuffer';
@@ -24,14 +25,7 @@ installGlobalVisualizerFrameRateLimiter();
 
 // iPadOS WebKit may silence Web Audio when Folia moves to the background.
 // Request the media-playback audio session before the player initialises.
-// Browsers without Audio Session API keep the existing playback path.
-try {
-    const mediaNavigator = navigator as Navigator & { audioSession?: { type: string } };
-    if (mediaNavigator.audioSession) {
-        mediaNavigator.audioSession.type = 'playback';
-    }
-} catch (error) {
-    console.warn('[AudioSession] Could not select playback session:', error);
-}
+// Browsers without the Audio Session API can still play through the media element.
+requestPlaybackSession();
 
 void import('./bootstrap');

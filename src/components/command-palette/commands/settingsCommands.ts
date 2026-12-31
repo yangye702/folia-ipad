@@ -13,6 +13,7 @@ import { reduceMotionSurface } from '../surfaces/reduceMotionSurface';
 import { librarySuitePickerSurface } from '../surfaces/librarySuitePickerSurface';
 import { libraryWallLookCommands } from './libraryWallLookCommands';
 import { openCurrentPagePonder } from '../../../services/ponder/pagePonderTarget';
+import { canPreventDisplaySleep } from '../../../utils/screenWakeLock';
 import { copyText } from '../../../utils/system/clipboard';
 
 // src/components/command-palette/commands/settingsCommands.ts
@@ -318,7 +319,7 @@ export const settingsCommands: CommandPaletteCommand[] = [
     },
     {
         id: 'desktop-toggle-prevent-display-sleep',
-        platform: ['electron'],
+        isAvailable: () => typeof window === 'undefined' || canPreventDisplaySleep(),
         group: 'settings',
         title: 'Prevent display sleep during playback',
         description: 'Toggle keeping the display awake while music is playing',

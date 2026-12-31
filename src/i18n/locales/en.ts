@@ -3088,6 +3088,8 @@ export default {
     "transcodeFallback": "Convert unsupported audio automatically",
     "transcodeFallbackDesc": "Converts tracks that cannot be decoded with FFmpeg. The file is not changed.",
     "playbackFade": "Fade on pause and resume",
+    "iosBackgroundPlayback": "iPad and iPhone use system audio by default for background playback, without pause fades or a live spectrum. EQ, ReplayGain or transitions may interrupt background audio. Turn all three off and reload to return to system audio.",
+    "screenWakeLockHint": "Keeps the screen on while playing in the foreground. Auto-lock resumes on pause. Low Power Mode may prevent this.",
     "playbackFadeDesc": "Fades out before pausing and back in on resume.",
     "autoSkipUnplayable": "Skip songs that can't be played",
     "autoSkipUnplayableDesc": "When a song needs a membership or purchase, is preview-only, is blocked in your region or fails for an unknown reason, count down and skip to the next one, as with a taken-down song. Songs that need you to sign in, and network problems, are never skipped.",
@@ -4149,6 +4151,8 @@ export default {
   },
   "queue": {
     "remove": "Remove from queue",
+    "searchList": "Search this list",
+    "searchHint": "Search songs, artists or albums",
     "moveToEnd": "Move to end",
     "playNext": "Play next",
     "empty": "Queue is empty",

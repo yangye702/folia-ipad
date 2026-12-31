@@ -9,7 +9,8 @@ import { canAnalyseTracks } from '../../../../services/automix/transitionStrateg
 import { useAudioSettingsStore } from '../../../../stores/useAudioSettingsStore';
 import { useAutomixSettingsStore } from '../../../../stores/useAutomixSettingsStore';
 import { useDesktopSettingsStore } from '../../../../stores/useDesktopSettingsStore';
-import { runsOnWindows } from '../../../../utils/platform';
+import { canPreventDisplaySleep } from '../../../../utils/screenWakeLock';
+import { isAppleMobileWebKit, runsOnWindows } from '../../../../utils/platform';
 import { Button, Chips, Group, Reveal, Row, Segmented, Slider, Status, Toggle, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 import AudioOutputDeviceRow from './AudioOutputDeviceRow';
 import AutomixModelsGroup, { MODEL_OPTIONS } from './AutomixModelsGroup';
@@ -39,7 +40,7 @@ const O = {
     queueBehavior: option(BEHAVIOR, 'queueDefaultBehavior', 'options.queueDefaultBehavior'),
     autoSkipUnplayable: option(BEHAVIOR, 'autoSkipUnplayable', 'options.autoSkipUnplayable'),
     shuffleRoundNoRepeat: option(BEHAVIOR, 'shuffleRoundNoRepeat', 'options.shuffleRoundNoRepeat'),
-    preventSleep: option(BEHAVIOR, 'preventDisplaySleepDuringPlayback', 'options.preventDisplaySleepDuringPlayback', { electronOnly: true }),
+    preventSleep: option(BEHAVIOR, 'preventDisplaySleepDuringPlayback', 'options.preventDisplaySleepDuringPlayback', { available: canPreventDisplaySleep }),
     voiceInputPause: option(BEHAVIOR, 'voiceInputPause', 'options.voiceInputPause', { electronOnly: true, available: () => runsOnWindows() }),
 };
 
@@ -192,7 +193,7 @@ const PlaybackPage: React.FC = () => {
                 </Reveal>
             </Group>
 
-            <Group def={SOUND}>
+            <Group def={SOUND} foot={isAppleMobileWebKit() ? t('options.iosBackgroundPlayback') : undefined}>
                 <AudioOutputDeviceRow option={O.outputDevice} onDeviceChange={onAudioOutputDeviceChange} />
                 <Row option={O.replayGain} note={t('options.replayGainModeDesc')}>
                     <Segmented
@@ -232,8 +233,8 @@ const PlaybackPage: React.FC = () => {
                 <Row option={O.shuffleRoundNoRepeat} note={t('options.shuffleRoundNoRepeatDesc')}>
                     <Toggle checked={audio.shuffleRoundNoRepeat} onChange={audio.setShuffleRoundNoRepeat} />
                 </Row>
-                {isElectron && (
-                    <Row option={O.preventSleep} hint={t('options.preventDisplaySleepDuringPlaybackDesc')}>
+                {canPreventDisplaySleep() && (
+                    <Row option={O.preventSleep} hint={t(isElectron ? 'options.preventDisplaySleepDuringPlaybackDesc' : 'options.screenWakeLockHint')}>
                         <Toggle checked={preventSleep} onChange={setPreventSleep} />
                     </Row>
                 )}

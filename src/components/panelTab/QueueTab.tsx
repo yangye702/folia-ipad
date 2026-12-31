@@ -4,6 +4,8 @@ import { List, useListRef, type RowComponentProps } from 'react-window';
 import { ListEnd, ListMusic, ListPlus, NotebookPen, PanelsTopLeft, Shuffle, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SongResult } from '../../types';
+import { getSongListSearchText } from '../command-palette/queueSearchIndex';
+import { SongListSearch, useListFilter } from '../shared/SongListSearch';
 import TextInputDialog from '../shared/TextInputDialog';
 import { Button } from '../modal/settings/kit';
 import { useKitReducedMotion } from '../modal/settings/kit/motion';
@@ -30,6 +32,7 @@ const openScratchpad = () => {
 const ROW_PX = 48;
 /** The line above the list. */
 const HEAD_PX = 36;
+const SEARCH_PX = 44 + 8;
 /** Seven and a half rows: the half row says that more follow. */
 const LIST_MAX_PX = 7.5 * ROW_PX;
 /** The list fades over this much of its bottom while more rows follow. */
@@ -53,6 +56,7 @@ interface QueueTabProps {
 }
 
 type QueueRowProps = {
+    rows: number[] | null;
     playQueue: SongResult[];
     currentSongKey: string | null;
     onPlaySong: QueueTabProps['onPlaySong'];
@@ -72,6 +76,7 @@ const QueueRow = ({
     index,
     style,
     ariaAttributes,
+    rows,
     playQueue,
     currentSongKey,
     onPlaySong,
@@ -80,7 +85,8 @@ const QueueRow = ({
     onRemoveSong,
     labels,
 }: RowComponentProps<QueueRowProps>): React.ReactElement => {
-    const song = playQueue[index];
+    const queueIndex = rows?.[index] ?? index;
+    const song = playQueue[queueIndex];
     const isActive = currentSongKey === getPlaybackSongKey(song);
     const isUnavailable = isSongUnavailable(song);
 
@@ -89,6 +95,7 @@ const QueueRow = ({
             style={style}
             onClick={() => onPlaySong(song, playQueue)}
             data-active={isActive}
+            data-queue-index={queueIndex}
             {...ariaAttributes}
             className={`st-t-fast group flex cursor-pointer items-center rounded-lg pl-3 pr-1.5 transition-colors ${isActive ? 'bg-[var(--st-fill)]' : 'hover:bg-[var(--st-fill)] focus-within:bg-[var(--st-fill)]'}`}
         >
@@ -120,7 +127,7 @@ const QueueRow = ({
                             if (event.detail > 0) {
                                 event.currentTarget.blur();
                             }
-                            action(index);
+                            action(queueIndex);
                         }}
                     >
                         <Icon size={15} />
@@ -148,11 +155,12 @@ const QueueTab: React.FC<QueueTabProps> = ({
 }) => {
     const { t } = useTranslation();
     const reduced = useKitReducedMotion();
+    const { query, setQuery, rows, count } = useListFilter(playQueue, getSongListSearchText);
     const currentSongKey = currentSong ? getPlaybackSongKey(currentSong) : null;
     // As tall as its rows up to the most it shows; never under two rows, so in a very low window
     // the tab scrolls instead.
     const rowsPx = Math.min(playQueue.length * ROW_PX, LIST_MAX_PX);
-    const listHeight = `clamp(${Math.min(rowsPx, 2 * ROW_PX)}px, calc(var(--pn-tab-room, 100vh) - ${HEAD_PX}px), ${rowsPx}px)`;
+    const listHeight = `clamp(${Math.min(rowsPx, 2 * ROW_PX)}px, calc(var(--pn-tab-room, 100vh) - ${HEAD_PX + SEARCH_PX}px), ${rowsPx}px)`;
 
     const listRef = useListRef(null);
     const isInitialMountRef = React.useRef(true);
@@ -161,6 +169,7 @@ const QueueTab: React.FC<QueueTabProps> = ({
     const [isSaveDialogOpen, setIsSaveDialogOpen] = React.useState(false);
     const [hasMoreBelow, setHasMoreBelow] = React.useState(false);
     const rowProps = React.useMemo<QueueRowProps>(() => ({
+        rows,
         playQueue,
         currentSongKey,
         onPlaySong,
@@ -180,6 +189,7 @@ const QueueTab: React.FC<QueueTabProps> = ({
         onPlaySong,
         onRemoveSong,
         playQueue,
+        rows,
         t,
     ]);
 
@@ -192,7 +202,10 @@ const QueueTab: React.FC<QueueTabProps> = ({
             setHasMoreBelow(list.scrollHeight - list.scrollTop - list.clientHeight > 4);
         }
     }, [listRef, queueScrollRef]);
-    React.useLayoutEffect(readHasMoreBelow, [playQueue.length, readHasMoreBelow]);
+    React.useLayoutEffect(() => {
+        if (query.trim() && listRef.current?.element) listRef.current.element.scrollTop = 0;
+        readHasMoreBelow();
+    }, [listRef, count, query, readHasMoreBelow]);
 
     // Reset initial mount state when panel is opened
     React.useEffect(() => {
@@ -206,6 +219,8 @@ const QueueTab: React.FC<QueueTabProps> = ({
 
     // Auto-scroll to current song
     React.useEffect(() => {
+        // While filtering, a track change must not jump away from the search results.
+        if (rows) return;
         if (shouldScrollToCurrent && currentSongKey && listRef.current) {
             const currentIndex = queueIndexOfKey(playQueue, currentSongKey);
             if (currentIndex >= 0) {
@@ -215,7 +230,7 @@ const QueueTab: React.FC<QueueTabProps> = ({
                 const behavior = (isInitialMount || !songChanged || reduced) ? 'instant' : 'smooth';
                 const delay = isInitialMount ? 0 : 50;
 
-                setTimeout(() => {
+                const timer = setTimeout(() => {
                     if (listRef.current) {
                         // The row before the playing one goes to the top: the rows line up with
                         // the list's top edge, and what was just played stays in view.
@@ -228,9 +243,10 @@ const QueueTab: React.FC<QueueTabProps> = ({
                         isInitialMountRef.current = false;
                     }
                 }, delay);
+                return () => clearTimeout(timer);
             }
         }
-    }, [shouldScrollToCurrent, currentSongKey, playQueue, listRef, reduced]);
+    }, [shouldScrollToCurrent, currentSongKey, playQueue, listRef, reduced, rows]);
 
     const handleSavePlaylist = async () => {
         if (!onSaveCurrentQueueAsPlaylist) {
@@ -276,10 +292,16 @@ const QueueTab: React.FC<QueueTabProps> = ({
                     )}
                 </div>
 
-                <div ref={queueScrollRef}>
+                <SongListSearch query={query} setQuery={setQuery} count={count} total={playQueue.length} />
+                <div ref={queueScrollRef} className="relative">
+                    {count === 0 && (
+                        <div className="absolute inset-0 grid place-items-center text-sm text-[color:var(--st-t2)]" role="status">
+                            {t('home.gridSearchNoResults')}
+                        </div>
+                    )}
                     <List
                         listRef={listRef}
-                        rowCount={playQueue.length}
+                        rowCount={count}
                         rowHeight={ROW_PX}
                         // The list measures itself after its first frame; until then it takes this height, so that frame has all its rows.
                         defaultHeight={rowsPx}

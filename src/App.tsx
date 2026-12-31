@@ -87,7 +87,7 @@ import { useLibraryAccountProviders } from './library/core/account/useLibraryAcc
 import { resolveActiveProviderSummary } from './library/core/account/accountRules';
 import { useAppPreferences } from './hooks/useAppPreferences';
 import { useElectronPlaybackBridge } from './components/app/playback/bridges/useElectronPlaybackBridge';
-import { useElectronDisplaySleepBlocker } from './hooks/useElectronDisplaySleepBlocker';
+import { useDisplaySleepBlocker } from './hooks/useDisplaySleepBlocker';
 import { useSleepTimer } from './hooks/useSleepTimer';
 import { useProviderNotices } from './components/app/useProviderNotices';
 import { useLocalLibraryAutoScan } from './hooks/useLocalLibraryAutoScan';
@@ -470,7 +470,7 @@ export default function App() {
         handleSetVisualizerMode,
     } = useVisualizerSettingsStore(useShallow(selectVisualizerSettingsSnapshot));
 
-    useElectronDisplaySleepBlocker(
+    useDisplaySleepBlocker(
         preventDisplaySleepDuringPlayback,
         playerState === PlayerState.PLAYING,
     );

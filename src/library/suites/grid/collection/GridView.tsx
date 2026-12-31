@@ -57,6 +57,7 @@ import {
 import PlaylistSelectionDialog from '../../../../components/shared/PlaylistSelectionDialog';
 import TextInputDialog from '../../../../components/shared/TextInputDialog';
 import ConfirmDialog from '../../../../components/shared/ConfirmDialog';
+import { getSongListSearchText } from '../../../../components/command-palette/queueSearchIndex';
 import { SidePanelList, TrackListItem } from '../../../../components/shared/SidePanelList';
 import { GridListSearchButton } from '../../../../components/shared/GridListSearchButton';
 import { LocalTrackSortDirectionButton, LocalTrackSortMenu } from '../../../../components/shared/LocalTrackSortMenu';
@@ -2242,6 +2243,7 @@ export const GridView: React.FC<GridViewProps> = ({
                     onClose={() => setShowSidePanel(false)}
                     title={collectionName || title}
                     items={displayTracks}
+                    getSearchText={getSongListSearchText}
                     itemHeight={60}
                     isDaylight={isDaylight}
                     focusedIndex={listFocusedIndex}

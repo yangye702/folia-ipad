@@ -3087,6 +3087,8 @@ export default {
     "transcodeFallback": "自动转换无法播放的音频",
     "transcodeFallbackDesc": "遇到无法解码的歌曲时用 FFmpeg 转换，不修改原文件。",
     "playbackFade": "暂停/播放淡入淡出",
+    "iosBackgroundPlayback": "iPad 和 iPhone 默认使用系统播放，优先保证后台收听，暂停淡出和实时频谱会停用。启用均衡器、响度补偿或歌曲过渡后，切到后台可能断声。关闭这三项并重新载入页面可恢复系统播放。",
+    "screenWakeLockHint": "仅在前台播放时保持亮屏，暂停后恢复自动锁定。低电量模式下系统可能不允许保持亮屏。",
     "playbackFadeDesc": "暂停前淡出，恢复时淡入。",
     "autoSkipUnplayable": "无法播放时自动跳过",
     "autoSkipUnplayableDesc": "歌曲需要会员或购买、只能试听、所在地区不可播放，或原因不明无法播放时，像已下架的歌曲一样倒计时后跳到下一首。需要登录的歌曲和网络问题不会跳过。",
@@ -4148,6 +4150,8 @@ export default {
   },
   "queue": {
     "remove": "从队列中删除",
+    "searchList": "搜索当前列表",
+    "searchHint": "搜索歌名、歌手或专辑",
     "moveToEnd": "移到队尾",
     "playNext": "下一首播放",
     "empty": "播放列表为空",

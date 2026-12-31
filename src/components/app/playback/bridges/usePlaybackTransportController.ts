@@ -118,7 +118,9 @@ export function usePlaybackTransportController({
         const shouldAutoplay = () => wantsPlayback.current && isSameSource();
 
         setupAudioAnalyzer();
-        if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
+        // WebKit may report 'interrupted' after a phone call or a lock-screen handoff.
+        // Only resume the processing graph in response to a playback command.
+        if (audioContextRef.current && ['suspended', 'interrupted'].includes(audioContextRef.current.state)) {
             try {
                 await audioContextRef.current.resume();
             } catch (error) {

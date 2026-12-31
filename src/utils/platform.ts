@@ -4,6 +4,15 @@
 // it. Detection is by user agent because the renderer runs both in a browser and in Electron, and
 // `window.electron?.platform` only exists in the latter.
 
+// iPadOS requests desktop sites by default. Its user agent and platform look like a Mac's.
+export const isAppleMobileWebKit = (
+    device: Pick<Navigator, 'platform' | 'userAgent' | 'maxTouchPoints'> | undefined =
+        typeof navigator === 'undefined' ? undefined : navigator,
+): boolean => Boolean(device && /AppleWebKit/i.test(device.userAgent) && (
+    /iPad|iPhone|iPod/i.test(device.userAgent)
+    || (device.platform === 'MacIntel' && device.maxTouchPoints > 1)
+));
+
 export const isMacPlatform = typeof navigator !== 'undefined'
     && navigator.userAgent.toLowerCase().includes('mac');
 

@@ -870,6 +870,24 @@ describe('command palette registry', () => {
         }
     });
 
+    it('only offers the web sleep toggle where screen wake locks are supported', async () => {
+        vi.stubGlobal('window', {});
+        vi.stubGlobal('navigator', {});
+        try {
+            const context = createContext();
+            const find = () => getAvailableCommandPaletteCommands(context)
+                .find(command => command.id === 'desktop-toggle-prevent-display-sleep');
+            expect(find()).toBeUndefined();
+            vi.stubGlobal('navigator', { wakeLock: { request: vi.fn() } });
+            const command = find();
+            expect(command).toBeDefined();
+            await command!.execute('', context);
+            expect(context.settings.togglePreventDisplaySleepDuringPlayback).toHaveBeenCalledOnce();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('matches and executes the desktop display sleep toggle', async () => {
         vi.stubGlobal('window', { electron: {} });
         try {

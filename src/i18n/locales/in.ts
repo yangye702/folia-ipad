@@ -2967,6 +2967,8 @@ export default {
     "transcodeFallback": "Konversi audio yang tidak didukung secara otomatis",
     "transcodeFallbackDesc": "Mengonversi trek yang tidak dapat didekode dengan FFmpeg. Berkas tidak diubah.",
     "playbackFade": "Fade saat jeda dan lanjut",
+    "iosBackgroundPlayback": "iPad dan iPhone menggunakan audio sistem secara default untuk pemutaran latar belakang, tanpa efek saat jeda dan spektrum langsung. EQ, ReplayGain atau transisi dapat mengganggu audio latar belakang. Matikan ketiganya lalu muat ulang untuk kembali ke audio sistem.",
+    "screenWakeLockHint": "Menjaga layar tetap aktif selama pemutaran di latar depan. Kunci otomatis kembali saat dijeda. Mode daya rendah dapat membatasi fitur ini.",
     "playbackFadeDesc": "Fade keluar sebelum jeda dan masuk kembali saat lanjut.",
     "autoSkipUnplayable": "Lewati lagu yang tidak dapat diputar",
     "autoSkipUnplayableDesc": "Bila lagu memerlukan langganan atau pembelian, hanya tersedia pratinjau, diblokir di wilayah Anda, atau gagal diputar tanpa alasan yang jelas, hitung mundur lalu lewati ke lagu berikutnya, seperti lagu yang telah dihapus. Lagu yang memerlukan login dan masalah jaringan tidak pernah dilewati.",
@@ -4046,6 +4048,8 @@ export default {
   },
   "queue": {
     "remove": "Hapus dari antrean",
+    "searchList": "Cari di daftar ini",
+    "searchHint": "Cari lagu, artis, atau album",
     "moveToEnd": "Pindah ke akhir",
     "playNext": "Putar berikutnya",
     "empty": "Antrean kosong",
