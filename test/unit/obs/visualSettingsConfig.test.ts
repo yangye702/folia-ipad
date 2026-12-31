@@ -52,6 +52,11 @@ describe('buildVisualSettingsConfig', () => {
         }
     });
 
+    it('restores Nomand glyph settings from the v0.8.6 short keys', () => {
+        const settings = { effect: 'ascii', asciiScale: 1.5, asciiMotion: 0.4, asciiOriginalColors: false, asciiInverted: true };
+        expect(decompressConfig(compressConfig({ nomandBackgroundTuning: settings })).nomandBackgroundTuning).toMatchObject(settings);
+    });
+
     it('carries the system theme preference and keeps manual daylight changes authoritative', () => {
         useThemeSettingsStore.setState({ followSystemTheme: true, isDaylight: false });
         expect(buildVisualSettingsConfig().followSystemTheme).toBe(true);

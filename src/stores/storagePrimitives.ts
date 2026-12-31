@@ -26,3 +26,10 @@ export const getStoredString = (key: string, fallback: string) => {
 
     return localStorage.getItem(key) || fallback;
 };
+
+/** Keep the caller in control of persistence failures such as a full origin quota. */
+export const setStoredString = (key: string, value: string) => {
+    if (typeof window !== 'undefined') {
+        localStorage.setItem(key, value);
+    }
+};

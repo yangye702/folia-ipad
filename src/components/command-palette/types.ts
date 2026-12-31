@@ -1,3 +1,5 @@
+import type { NomandBackgroundTuning } from '../../types';
+import type { NebbiaBehind, NebbiaGlass } from '../visualizer/nebbia/types';
 import type React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { SearchReturnView, SearchSource } from '../../stores/useSearchNavigationStore';
@@ -303,6 +305,7 @@ export type CommandPaletteSettingsContext = {
     togglePlaybackFade: () => void;
     /** Whether restricted songs and unknown failures count down to a skip, like taken-down ones. */
     toggleAutoSkipUnplayable: () => void;
+    toggleShuffleRoundNoRepeat: () => void;
     /**
      * Whether this build can watch the imported local folders at all. A getter because the answer
      * is a runtime API check (FileSystemObserver) rather than a stored value, and the settings
@@ -395,6 +398,10 @@ export type CommandPaletteVisualizerContext = {
     toggleGlowBlurQuantize: () => void;
     setVisualizerBackgroundMode: (mode: VisualizerBackgroundMode) => void;
     setMonetBackgroundTuning: (patch: Partial<MonetBackgroundTuning>) => void;
+    setNomandBackgroundTuning: (patch: Partial<NomandBackgroundTuning>) => void;
+    cycleNebbiaBehind: () => NebbiaBehind;
+    toggleNebbiaDirectWrite: () => void;
+    cycleNebbiaGlass: () => NebbiaGlass;
     setLatentBackgroundTuning: (patch: Partial<LatentBackgroundTuning>) => void;
     /** The built-in video layer behind the lyrics. */
     toggleVideoLayer: () => void;

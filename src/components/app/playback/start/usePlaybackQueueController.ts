@@ -1,3 +1,5 @@
+import { shuffledCopy } from '../../../../utils/shuffledCopy';
+import { shuffleQueueInRounds, useShuffleRoundTracking } from '../shuffle/useShuffleRoundTracking';
 import { diagnosticTrack, recordMediaDiagnostic, recordMediaDiagnosticError } from '../../../../utils/mediaSessionDiagnostics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
@@ -935,6 +937,14 @@ export function usePlaybackQueueController({
         void playSong(firstPlayableSong, retainedSongs, false);
     }, [getPlayableOnlineQueue, playSong, setStatusMsg, t]);
 
+    const playOnlineQueueShuffled = useCallback((songs: SongResult[]) => {
+        const retainedSongs = getPlayableOnlineQueue(songs);
+        const shuffledSongs = useAudioSettingsStore.getState().shuffleRoundNoRepeat
+            ? shuffleQueueInRounds(retainedSongs, null)
+            : shuffledCopy(retainedSongs);
+        playOnlineQueueFromStart(shuffledSongs);
+    }, [getPlayableOnlineQueue, playOnlineQueueFromStart]);
+
     const handleQueueAddAndPlay = useCallback((song: SongResult) => {
         const existingIndex = queueIndexOf(playQueue, song);
         const nextQueue = [...playQueue];
@@ -1507,6 +1517,19 @@ export function usePlaybackQueueController({
     const shuffleQueue = useCallback(() => {
         if (!playQueue || !canShuffleQueue(playQueue.length, isFmMode, isNowPlayingStageActive)) return;
 
+        // 「一轮不重复」：这一轮听过的排到后面（shuffle/useShuffleRoundTracking）。关着时走下面原来的洗法。
+        if (useAudioSettingsStore.getState().shuffleRoundNoRepeat) {
+            const roundQueue = shuffleQueueInRounds(playQueue, currentSong);
+            setPlayQueue(roundQueue);
+            // 记进上次播放：重启后接着的是这一轮洗出来的顺序（记着的那一轮只认这个顺序）。
+            void persistLastPlaybackCache(currentSong, roundQueue);
+            setStatusMsg({ type: 'success', text: t('status.queueShuffled') || 'Queue Shuffled' });
+            if (currentSong && roundQueue.length > 1) {
+                void invalidateAndRefetch(currentSong, roundQueue, audioQuality, userId);
+            }
+            return;
+        }
+
         const currentSongKey = currentSong ? getPlaybackSongKey(currentSong) : null;
         let songsToShuffle: SongResult[] = [];
         let firstSong: SongResult | null = null;
@@ -1531,7 +1554,20 @@ export function usePlaybackQueueController({
         if (currentSong && nextQueue.length > 1) {
             invalidateAndRefetch(currentSong, nextQueue, audioQuality, userId);
         }
-    }, [audioQuality, currentSong, isFmMode, isNowPlayingStageActive, playQueue, setPlayQueue, setStatusMsg, t, userId]);
+    }, [audioQuality, currentSong, isFmMode, isNowPlayingStageActive, persistLastPlaybackCache, playQueue, setPlayQueue, setStatusMsg, t, userId]);
+
+    useShuffleRoundTracking({
+        currentSong,
+        playQueue,
+        isFmMode,
+        isStageActive: isNowPlayingStageActive,
+        reshuffle: (nextQueue, playing) => {
+            setPlayQueue(nextQueue);
+            // 记进上次播放：重启后恢复的是这一轮的顺序，否则恢复出旧顺序，这一轮就再也认不出来。
+            void persistLastPlaybackCache(playing, nextQueue);
+            void invalidateAndRefetch(playing, nextQueue, audioQuality, userId);
+        },
+    });
 
     const clearQueue = useCallback(() => {
         if (isNowPlayingStageActive) return;
@@ -1553,6 +1589,7 @@ export function usePlaybackQueueController({
         addOnlineSongsToQueue,
         playSong,
         playOnlineQueueFromStart,
+        playOnlineQueueShuffled,
         handleQueueAddAndPlay,
         handleSearchOverlaySubmit,
         handleSearchLoadMore,

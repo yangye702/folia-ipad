@@ -18,6 +18,8 @@ export type CollectionActions = {
     playTrackInFullList: (track: SongResult) => void;
     enqueueTrack: (track: SongResult) => void;
     playScope: () => void;
+    /** 随机播放：当前范围以打乱的顺序成为队列（宿主负责打乱）。 */
+    shuffleScope: () => void;
     enqueueScope: () => void;
     reload: () => void;
     resumeSync: () => void;
@@ -56,6 +58,10 @@ export const useCollectionActions = ({
         playScope: () => {
             const tracks = latest.current.view.contextTracks;
             if (tracks.length > 0) latest.current.port.playAll(tracks);
+        },
+        shuffleScope: () => {
+            const tracks = latest.current.view.contextTracks;
+            if (tracks.length > 0) latest.current.port.playAll(tracks, { shuffle: true });
         },
         enqueueScope: () => {
             const tracks = latest.current.view.contextTracks;

@@ -1,3 +1,4 @@
+import { NEBBIA_BEHIND, NEBBIA_GLASS } from '../../visualizer/nebbia/types';
 import type { CommandPaletteContext } from '../../command-palette/types';
 import { useVisualizerSettingsStore } from '../../../stores/useVisualizerSettingsStore';
 import { useLyricSegmentationStore } from '../../../stores/useLyricSegmentationStore';
@@ -27,6 +28,25 @@ export const buildVisualizerCommandContext = (
         setVisualizerBackgroundMode: visualizer.handleSetVisualizerBackgroundMode,
         setMonetBackgroundTuning: visualizer.handleSetMonetBackgroundTuning,
         setLatentBackgroundTuning: visualizer.handleSetLatentBackgroundTuning,
+        setNomandBackgroundTuning: visualizer.handleSetNomandBackgroundTuning,
+        // 和雾笺设置面板一样：换窗外不动玻璃，换玻璃不动窗外
+        cycleNebbiaBehind: () => {
+            const latest = useVisualizerSettingsStore.getState();
+            const { behind } = latest.nebbiaTuning;
+            const next = NEBBIA_BEHIND[(NEBBIA_BEHIND.indexOf(behind) + 1) % NEBBIA_BEHIND.length];
+            latest.handleSetNebbiaTuning({ behind: next });
+            return next;
+        },
+        toggleNebbiaDirectWrite: () => {
+            const latest = useVisualizerSettingsStore.getState();
+            latest.handleSetNebbiaTuning({ directWrite: !latest.nebbiaTuning.directWrite });
+        },
+        cycleNebbiaGlass: () => {
+            const latest = useVisualizerSettingsStore.getState();
+            const next = NEBBIA_GLASS[(NEBBIA_GLASS.indexOf(latest.nebbiaTuning.glass) + 1) % NEBBIA_GLASS.length];
+            latest.handleSetNebbiaTuning({ glass: next, directWrite: false });
+            return next;
+        },
         toggleVideoLayer: () => {
             const videoLayer = useVideoLayerSettingsStore.getState();
             videoLayer.setVideoLayerEnabled(!videoLayer.videoLayerEnabled);

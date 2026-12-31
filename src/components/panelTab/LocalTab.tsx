@@ -18,7 +18,7 @@ import { EmptyState } from './shell/EmptyState';
 interface LocalTabProps {
     currentSong: UnifiedSong;
     onMatchOnline: () => void;
-    onUpdateLocalLyrics: (content: string, isTranslation: boolean, fileName?: string) => void;
+    onUpdateLocalLyrics: (content: string, isTranslation: boolean, fileName?: string) => Promise<boolean>;
     onChangeLyricsSource: (source: 'local' | 'embedded' | 'online') => void;
     replayGainMode: ReplayGainMode;
     onChangeReplayGainMode: (mode: ReplayGainMode) => void;
@@ -140,6 +140,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
                 activeLyricSource={activeSource}
                 onChangeLyricSource={onChangeLyricsSource}
                 onMatchOnline={onMatchOnline}
+                onApplyEdits={(content, fileName) => onUpdateLocalLyrics(content, false, fileName)}
                 onImportLyrics={(content, fileName) => onUpdateLocalLyrics(content, false, fileName)}
                 gainValues={{
                     trackGain: localData.replayGainTrackGain ?? localData.replayGain,

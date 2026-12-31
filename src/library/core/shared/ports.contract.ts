@@ -6,9 +6,12 @@ import type { LocalGridViewCollectionDescriptor, OnlineGridViewCollectionDescrip
 // （本地曲库、Navidrome、对话框、账户刷新、应用内通知）。Core 只依赖这些接口，不知道它们怎么实现。
 
 /** 把「播放 / 入队」交给应用现有的播放控制器；核心层不知道队列怎么构造。 */
+export type LibraryPlayAllOptions = { shuffle?: boolean };
+
 export interface LibraryPlaybackPort {
     playTrack(track: SongResult, queue: SongResult[]): void;
-    playAll(tracks: SongResult[]): void;
+    /** 以这些歌为队列从头播放；`shuffle` 时先打乱再入队（怎么打乱由宿主的播放控制器决定：均匀洗牌，或开着「一轮不重复」时按轮洗）。 */
+    playAll(tracks: SongResult[], options?: LibraryPlayAllOptions): void;
     enqueueTrack(track: SongResult): void;
     /**
      * 整批入队。`suppressToast` 让队列不弹自己的「已加入」提示（调用方要报自己的，例如歌手页的「已加入 N 首热门歌曲」）；

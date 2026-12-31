@@ -1062,10 +1062,10 @@ export function useLibraryPlaybackController({
     }, [setStatusMsg, t]);
 
     const handleUpdateLocalLyrics = useCallback(async (content: string, isTranslation: boolean, fileName?: string) => {
-        if (!isLocalPlaybackSong(currentSong)) return;
+        if (!isLocalPlaybackSong(currentSong)) return false;
 
         const localData = await resolveLatestLocalSongRecord(currentSong);
-        if (!localData) return;
+        if (!localData) return false;
 
         const updatedLocalSong = applyUploadedLocalLyrics(localData, { content, isTranslation, fileName });
 
@@ -1077,9 +1077,11 @@ export function useLibraryPlaybackController({
                 void onPlayLocalSong(updatedLocalSong, localSongs, { unifiedQueue: playQueue });
             }
             setStatusMsg({ type: 'success', text: isTranslation ? 'Translation lyrics updated' : 'Lyrics updated' });
+            return true;
         } catch (error) {
             console.error('Failed to save local lyrics', error);
             setStatusMsg({ type: 'error', text: 'Failed to save lyrics' });
+            return false;
         }
     }, [currentSong, loadLocalSongs, localSongs, onPlayLocalSong, playQueue, resolveLatestLocalSongRecord, setStatusMsg]);
 

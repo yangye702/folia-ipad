@@ -65,6 +65,7 @@ import {
     createSearchAlbumCollection,
     createSearchArtistCollection,
 } from './components/app/search/searchCollectionAdapters';
+import { FiaEditorHost } from './components/fiaEditor/FiaEditorHost';
 import { usePlayerPanelModel } from './components/app/player-panel/usePlayerPanelModel';
 import { createQueueMutations } from './components/app/player-panel/createQueueMutations';
 import { Album, Artist, LyricData, Theme, PlayerState, SongResult, ReplayGainMode, StatusMessage, PlaybackContext, StageLoopMode, UnifiedSong } from './types';
@@ -989,6 +990,7 @@ export default function App() {
         addOnlineSongsToQueue,
         playSong,
         playOnlineQueueFromStart,
+        playOnlineQueueShuffled,
         handleQueueAddAndPlay,
         handleSearchOverlaySubmit,
         handleSearchLoadMore,
@@ -2162,6 +2164,7 @@ export default function App() {
         openStagePlayer,
         theme,
         playAll: playOnlineQueueFromStart,
+        shufflePlayAll: playOnlineQueueShuffled,
         addAllToQueue: addOnlineSongsToQueue,
         addSongToQueue: addOnlineSongToQueue,
         onStatusMessage: setStatusMsg,
@@ -2830,7 +2833,10 @@ export default function App() {
             <PonderHost theme={theme} isDaylight={isDaylight} />
 
             {currentView === 'player' && !(isLyricMatchOpen && isLocalPlaybackSong(currentSong)) && (
-                <PlayerPanel model={playerPanelModel} />
+                <FiaEditorHost audioRef={audioRef} listenFrom={handleMonetLyricLineSeek} toggle={togglePlay}
+                    disabled={isNowPlayingControlDisabled} isDaylight={isDaylight} preview={setLyricsStable}>
+                    <PlayerPanel model={playerPanelModel} />
+                </FiaEditorHost>
             )}
 
             <ThemeQuickEditorHost onSaveAiTheme={saveEditedAiDualTheme} onSaveCustomTheme={saveCustomDualTheme} />
