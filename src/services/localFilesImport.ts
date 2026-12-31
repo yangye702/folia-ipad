@@ -16,12 +16,26 @@ export const isCopiedLocalFilesRoot = (name: string) => IMPORTED_ROOT_NAME.test(
  * Only resolve Folia-created UUID roots; never scan arbitrary device files.
  */
 export async function getCopiedLocalFilesDirectory(rootFolderName: string): Promise<FileSystemDirectoryHandle | null> {
+    const directory = await lookupPrivateDirectory(rootFolderName);
+    return directory === 'missing' ? null : directory;
+}
+
+type PrivateDirectory = FileSystemDirectoryHandle | 'missing' | null;
+
+// Only an explicit NotFoundError below an accessible OPFS root means a folder is missing.
+// Read failures, permission errors and unrecognized names never trigger directory creation.
+async function lookupPrivateDirectory(rootFolderName: string): Promise<PrivateDirectory> {
     if (!isCopiedLocalFilesRoot(rootFolderName)) return null;
     if (typeof navigator === 'undefined' || typeof navigator.storage?.getDirectory !== 'function') return null;
     try {
         const root = await navigator.storage.getDirectory();
-        const imports = await root.getDirectoryHandle(IMPORTS_DIRECTORY);
-        return await imports.getDirectoryHandle(rootFolderName);
+        try {
+            const imports = await root.getDirectoryHandle(IMPORTS_DIRECTORY);
+            return await imports.getDirectoryHandle(rootFolderName);
+        } catch (error) {
+            if ((error as DOMException).name === 'NotFoundError') return 'missing';
+            throw error;
+        }
     } catch (error) {
         console.warn('[LocalFiles] OPFS imported folder unavailable:', rootFolderName, error);
         return null;
@@ -107,15 +121,15 @@ async function matchesFile(directory: FileSystemDirectoryHandle, file: File): Pr
     return sameContents(file, await handle.getFile());
 }
 
-// Recover only a missing file in a known, still existing private directory. Never
-// replace a different recording, infer identity from size, or rewrite song metadata.
-async function reuseAudio(directory: FileSystemDirectoryHandle, source: File, song: LocalSong): Promise<boolean> {
+// Only repair a missing entry when the selected bytes match the original recording.
+// A concurrent import may already have put a file back. Never replace its data.
+async function reuseAudio(directory: FileSystemDirectoryHandle, source: File, song: LocalSong, digest: () => Promise<string>): Promise<boolean> {
     let handle: FileSystemFileHandle;
     try {
         handle = await directory.getFileHandle(source.name);
     } catch (error) {
         if ((error as DOMException).name !== 'NotFoundError') throw error;
-        if (!song.copiedAudioDigest || await copiedAudioDigest(source) !== song.copiedAudioDigest) return false;
+        if (!song.copiedAudioDigest || await digest() !== song.copiedAudioDigest) return false;
         const target = await directory.getFileHandle(source.name, { create: true });
         const current = await target.getFile();
         if (current.size) return sameContents(source, current);
@@ -157,27 +171,40 @@ export async function planLocalFilesImport(files: File[], songs: LocalSong[]) {
         group.push(song);
         candidates.set(song.fileName, group);
     }
-    const roots = new Map<string, FileSystemDirectoryHandle | null>();
+    const roots = new Map<string, PrivateDirectory>();
     const coverMatches = new Map<string, boolean>();
     const reused: LocalSong[] = [];
     const pending = new Set<File>();
     for (const file of audio) {
         const sidecars = lyrics.get(audioBase(file.name)) ?? [];
+        let fingerprint: Promise<string> | undefined;
+        const digest = () => fingerprint ??= copiedAudioDigest(file);
         let match: LocalSong | undefined;
         for (const song of candidates.get(file.name) ?? []) {
             if (song.fileSize !== file.size) continue;
             const root = song.folderName!;
-            if (!roots.has(root)) roots.set(root, await getCopiedLocalFilesDirectory(root));
-            const directory = roots.get(root);
+            if (!roots.has(root)) roots.set(root, await lookupPrivateDirectory(root));
+            let directory = roots.get(root);
             if (!directory) continue;
             try {
+                if (directory === 'missing') {
+                    // An audio-only reselect can restore the indexed UUID path without a scan.
+                    // If sidecars were selected, their old contents cannot be compared.
+                    if (sidecars.length || artwork.length || !song.copiedAudioDigest ||
+                        await digest() !== song.copiedAudioDigest) continue;
+                    const storage = await navigator.storage.getDirectory();
+                    const imports = await storage.getDirectoryHandle(IMPORTS_DIRECTORY, { create: true });
+                    directory = await imports.getDirectoryHandle(root, { create: true });
+                    roots.set(root, directory);
+                }
+                const current = directory;
                 if (!coverMatches.has(root)) {
-                    const matches = await Promise.all(artwork.map(cover => matchesFile(directory, cover)));
+                    const matches = await Promise.all(artwork.map(cover => matchesFile(current, cover)));
                     coverMatches.set(root, matches.every(Boolean));
                 }
                 if (!coverMatches.get(root)) continue;
-                const matches = await Promise.all(sidecars.map(sidecar => matchesFile(directory, sidecar)));
-                if (matches.every(Boolean) && await reuseAudio(directory, file, song)) {
+                const matches = await Promise.all(sidecars.map(sidecar => matchesFile(current, sidecar)));
+                if (matches.every(Boolean) && await reuseAudio(current, file, song, digest)) {
                     match = song;
                     break;
                 }
@@ -222,6 +249,9 @@ export async function copyLocalFiles(files: File[], digests?: Map<string, string
                     throw new DOMException('Incomplete private audio copy', 'NotReadableError');
                 }
                 const digest = await copiedAudioDigest(copy);
+                if (digest !== await copiedAudioDigest(file)) {
+                    throw new DOMException('Private audio differs from its source', 'NotReadableError');
+                }
                 digests?.set(file.name, digest);
             }
         }

@@ -65,9 +65,9 @@ it('never reads outside the private import root', async () => {
     expect(getDirectory).not.toHaveBeenCalled();
 });
 
-it.each(['empty source', 'short copy', 'unreadable copy'])('rejects %s before handing the folder to the scanner', async fault => {
+it.each(['empty source', 'short copy', 'unreadable copy', 'same-size corruption'])('rejects %s before handing the folder to the scanner', async fault => {
     const source = new File([fault === 'empty source' ? '' : 'audio'], 'one.mp3');
-    const copy = new File([fault === 'short copy' ? 'aud' : source], source.name);
+    const copy = new File([fault === 'short copy' ? 'aud' : fault === 'same-size corruption' ? 'other' : source], source.name);
     if (fault === 'unreadable copy') {
         vi.spyOn(copy, 'slice').mockImplementation(() => { throw new DOMException('Unavailable', 'NotReadableError'); });
     }

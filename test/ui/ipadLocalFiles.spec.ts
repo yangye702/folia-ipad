@@ -151,4 +151,30 @@ test('selecting the identical Files batch again reuses private bytes and song ID
         return { complete: bytes.byteLength === song.fileSize && bytes.byteLength > 0, ids: saved.songIds };
     });
     expect(repaired).toEqual({ complete: true, ids: playlist.songIds });
+
+    // Simulate a lost private directory in this new browser context. Only restore selected,
+    // verified recordings. Partial recovery must not remove the other track or its lyrics.
+    await page.evaluate(async root => {
+        const imports = await (await navigator.storage.getDirectory()).getDirectoryHandle('folia-file-imports');
+        await imports.removeEntry(root, { recursive: true });
+    }, roots[0]);
+    expect(await select(['one.mp3'])).toEqual([missing.id]);
+    expect(await records()).toEqual(before);
+    expect(await select(['two.mp3'])).toEqual(ids.filter((id: string) => id !== missing.id));
+    await page.reload();
+    await waitForAppMounted(page);
+    const recovered = await page.evaluate(async () => {
+        const db = await (window as any).__appModule('/src/services/db.ts');
+        const service = await (window as any).__appModule('/src/services/localMusicService.ts');
+        const playlists = await (window as any).__appModule('/src/services/localPlaylistService.ts');
+        const songs = await db.getLocalSongs();
+        const available = await Promise.all(songs.map(async (song: any) => {
+            const file = await service.getFileFromLocalSong(song);
+            return file?.size === song.fileSize && file.size > 0;
+        }));
+        const saved = (await playlists.getLocalPlaylists()).find((list: any) => list.name === 'USB');
+        return { available, ids: saved.songIds };
+    });
+    expect(recovered).toEqual({ available: [true, true], ids: playlist.songIds });
+    expect(await records()).toEqual(before);
 });
